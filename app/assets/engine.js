@@ -103,11 +103,25 @@
     else if (/혼자|1인|홀로/.test(raw)) hit('household', 1, true);
     else if (/우린|둘이|2인/.test(raw)) hit('household', 2, true);
 
-    /* 자녀 */
+    /* 자녀 — 아라비아 숫자와 한자어 숫자 모두 */
+    var KNUM = { '한': 1, '둘': 2, '셋': 3, '넷': 4, '다섯': 5, '두': 2, '세': 3 };
     var ch = raw.match(/아이\s*(\d)/) || raw.match(/자녀\s*(\d)/) || raw.match(/(\d)\s*명\s*(아이|자녀)/);
-    if (ch) hit('children', parseInt(ch[1], 10), true);
-    else if (/아이|자녀/.test(raw)) hit('children', 2, true);
+    if (ch) { hit('children', parseInt(ch[1], 10), true); }
+    else {
+      var kn = raw.match(/(아이|자녀)\s*(한|둘|셋|넷|다섯|두|세)/);
+      if (kn) { hit('children', KNUM[kn[2]], true); }
+      else if (/아이|자녀/.test(raw)) { hit('children', 2, true); }
+    }
 
+    /* 소득 — 연봉/월급 표기 */
+    var y1 = raw.match(/연봉\s*([\d,]+)\s*억/);
+    var y2 = raw.match(/연봉\s*([\d,]+)\s*만/);
+    var y3 = raw.match(/연봉\s*([\d]+)천(\d*)/);
+    var m1 = raw.match(/월급\s*([\d,.]+)\s*만/);
+    if (y1) { hit('annualIncome', Math.round(parseFloat(y1[1].replace(/,/g, '')) * 10000), true); }
+    else if (y2) { hit('annualIncome', Math.round(parseFloat(y2[1].replace(/,/g, ''))), true); }
+    else if (y3) { hit('annualIncome', parseInt(y3[1], 10) * 1000 + (y3[2] ? parseInt(y3[2], 10) : 0), true); }
+    else if (m1) { hit('monthlyIncome', Math.round(parseFloat(m1[1].replace(/,/g, ''))), true); }
     /* 혼인 */
     if (/신혼|결혼|예비신혼/.test(raw)) { hit('newlywed', true, true); hit('maritalStatus', '예비', true); }
 
@@ -124,6 +138,10 @@
     Object.keys(defaults).forEach(function (k) {
       if (p[k] === undefined) { p[k] = defaults[k]; guessed[k] = true; }
     });
+    if (p.confirmed && p.confirmed.annualIncome && !p.confirmed.monthlyIncome) {
+      p.monthlyIncome = Math.round(p.annualIncome / 12);
+      guessed.monthlyIncome = true;
+    }
     p.annualIncome = p.annualIncome || p.monthlyIncome * 12;
     p.confirmed = p.confirmed || {};
 
