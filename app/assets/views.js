@@ -54,6 +54,16 @@
     h.push('</div>');
     h.push('</section>');
 
+    h.push('<section class="termgrid">');
+    [['전용면적', '집 안쪽 벽을 기준으로 넓이를 재는 기준. 84㎡는 25평 조금 넘어요'],
+     ['청약통장', '공급을 받으려고 미리 만들어 두는 전용 통장. 얼마나 오래 모았는지가 자격이에요'],
+     ['잔여 세대', '아직 안 팔린 집의 수'],
+     ['실거래가', '실제로 거래가 성립된 금액. 내놓는 가격(호가)과 다를 수 있어요']
+    ].forEach(function (t) {
+      h.push('<div class="termcard"><div class="tk">' + esc(t[0]) + '</div><div class="tv">' + esc(t[1]) + '</div></div>');
+    });
+    h.push('</section>');
+
     h.push('<section class="helpbox">');
     h.push('<div class="hi" aria-hidden="true">?</div>');
     h.push('<div><h3>1분짜리 도움말</h3>');
@@ -118,6 +128,7 @@
       h.push('<div>필요한 조건이 모두 입력되었어요. 판정 결과와 근거를 바로 보여드릴게요.</div></div>');
     }
 
+    h.push('<p style="text-align:center;font-size:13px;color:var(--ink-3);margin-top:14px;">조건을 바꾸면 판정이 바로 다시 계산돼요.</p>');
     h.push('<div class="hero-actions" style="margin-top:20px;justify-content:center;">');
     h.push('<button class="btn btn-lg" id="btnToDash" type="button">판정 결과 보기</button>');
     h.push('<button class="btn btn-quiet" type="button" id="btnBackHome">문장 다시 쓰기</button>');
@@ -176,6 +187,11 @@
       h.push('</button>');
     });
     h.push('</div>');
+
+    var bOk = decisions.filter(function (d) { return bucketOf(d.candidate, d) === 'ok'; }).length;
+    var bSoon = decisions.filter(function (d) { return bucketOf(d.candidate, d) === 'soon'; }).length;
+    var bNo = decisions.filter(function (d) { return bucketOf(d.candidate, d) === 'no'; }).length;
+    h.push('<div class="summarybar"><b>' + bOk + '곳</b>은 지금 살 수 있어요. <b>' + bSoon + '곳</b>은 이번 달 안에 마감나고, <b>' + bNo + '곳</b>은 지금 신청하면 안 돼요.</div>');
 
     var buckets = [
       { k:'ok',   h:'지금 가능한 것',        s:'요건을 맞추면서 지금 시작할 수 있어요' },
