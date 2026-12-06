@@ -116,6 +116,7 @@
     }
 
     view.innerHTML = html;
+    linkifyTerms(view);
     setActiveTab();
     window.scrollTo(0, 0);
     if (h === '#/' && !state.started) {
@@ -134,7 +135,9 @@
     var body = document.getElementById('sheetBody');
     var foot = document.getElementById('sheetFoot');
     body.innerHTML = V.profileSheet(state.profile || D.DEFAULT_PROFILE, state.parsed && state.parsed.need);
-    foot.innerHTML = '<button class="btn btn-ghost btn-sm" type="button" data-close-sheet>취소</button>' +
+    foot.innerHTML = '<button class="btn btn-quiet btn-sm" type="button" id="btnReset">처음부터 다시</button>' +
+                     '<span style="flex:1"></span>' +
+                     '<button class="btn btn-ghost btn-sm" type="button" data-close-sheet>취소</button>' +
                      '<button class="btn btn-sm" type="button" id="btnSaveProfile">저장하고 다시 판정</button>';
     wrap.hidden = false;
   }
@@ -170,6 +173,105 @@
   function pushHistory(label, from, to) {
     state.history.unshift({ time: '12/07 ' + new Date().toTimeString().slice(0, 5), label: label, from: from, to: to });
     if (state.history.length > 40) state.history.length = 40;
+  }
+
+  /* ---------------- 용어 툴팁 ---------------- */
+  var TERM_KEYS = null;
+  function termKeys() {
+    if (!TERM_KEYS) {
+      TERM_KEYS = Object.keys(D.TERMS || {}).sort(function (a, b) { return b.length - a.length; });
+    }
+    return TERM_KEYS;
+  }
+  function escapeRe(s) {
+    var out = '';
+    var specials = '^$.*+?()[]{}|';
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (specials.indexOf(c) >= 0 || c === String.fromCharCode(92)) out += String.fromCharCode(92);
+      out += c;
+    }
+    return out;
+  }
+
+  function linkifyTerms(root) {
+    if (!root || !D.TERMS) return;
+    var keys = termKeys();
+    if (!keys.length) return;
+    var re = new RegExp('(' + keys.map(escapeRe).join('|') + ')', 'g');
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        var p = node.parentNode;
+        while (p && p !== root) {
+          if (!p.nodeName) break;
+          if (p.nodeName === 'PRE' || p.nodeName === 'SCRIPT' || p.nodeName === 'STYLE' || p.nodeName === 'TEXTAREA') return NodeFilter.FILTER_REJECT;
+          if (p.className && (p.className.indexOf('term') >= 0 || p.className.indexOf('mono') >= 0)) return NodeFilter.FILTER_REJECT;
+          p = p.parentNode;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    var list = [], n;
+    while ((n = walker.nextNode())) list.push(n);
+    list.forEach(function (node) {
+      var text = node.nodeValue;
+      if (!re.test(text)) return;
+      re.lastIndex = 0;
+      var frag = document.createDocumentFragment();
+      var last = 0, m;
+      while ((m = re.exec(text))) {
+        if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+        var span = document.createElement('span');
+        span.className = 'term';
+        span.setAttribute('data-term', m[0]);
+        span.setAttribute('tabindex', '0');
+        span.setAttribute('role', 'button');
+        span.textContent = m[0];
+        frag.appendChild(span);
+        last = m.index + m[0].length;
+      }
+      if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      if (node.parentNode) node.parentNode.replaceChild(frag, node);
+    });
+  }
+
+  function showTerm(el) {
+    var key = el.getAttribute('data-term');
+    var def = (D.TERMS && D.TERMS[key]) || '설명을 준비하고 있어요.';
+    var pop = document.getElementById('termPop');
+    if (!pop) return;
+    pop.innerHTML = '<div class="tt">' + E.esc(key) + '</div><div class="tx">' + E.esc(def) + '</div>';
+    pop.style.display = 'block';
+    var r = el.getBoundingClientRect();
+    var w = pop.offsetWidth, hh = pop.offsetHeight;
+    var left = r.left + r.width / 2 - w / 2;
+    if (left < 12) left = 12;
+    if (left + w > window.innerWidth - 12) left = window.innerWidth - w - 12;
+    var top = r.top - hh - 10;
+    if (top < 12) top = r.bottom + 10;
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+  }
+  function hideTerm() {
+    var pop = document.getElementById('termPop');
+    if (pop) pop.style.display = 'none';
+  }
+
+  function resetAll() {
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    state.profile = null;
+    state.parsed = null;
+    state.decisions = [];
+    state.checked = {};
+    state.history = [];
+    state.dismissed = {};
+    state.started = false;
+    E.auditClear();
+    closeSheet();
+    hideTerm();
+    location.hash = '#/';
+    toast('처음부터 다시 시작합니다');
   }
 
   /* ---------------- 토스트 ---------------- */
@@ -222,6 +324,12 @@
     if (t.id === 'btnNeed') { openSheet(); return; }
 
     if (t.id === 'btnProfile') { openSheet(); return; }
+
+    if (t.id === 'btnResetTop' || t.id === 'btnReset') { resetAll(); return; }
+
+    var termEl = t.closest ? t.closest('.term') : null;
+    if (termEl) { showTerm(termEl); return; }
+    hideTerm();
 
     if (t.id === 'btnSaveProfile') {
       var np = readSheet();
