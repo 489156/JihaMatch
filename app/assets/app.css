@@ -522,3 +522,31 @@ details.evi > summary:hover{color:var(--ink)}
   .hist-row{grid-template-columns:1fr;gap:3px}
 }
 @media (min-width:761px){ .tabbar{display:none} }
+
+/* ---------- 용어 툴팁 ---------- */
+.term{
+  border-bottom:1px dashed var(--ink-4);
+  cursor:help;color:inherit;
+}
+.term:hover,.term:focus{background:var(--brand-soft);border-bottom-color:var(--brand);outline:none;border-radius:3px}
+.termpop{
+  position:fixed;z-index:95;max-width:330px;
+  background:var(--ink);color:#EDEAE3;
+  border-radius:12px;padding:12px 14px;font-size:13.5px;line-height:1.55;
+  box-shadow:var(--sh-3);
+}
+.termpop .tt{font-weight:800;margin-bottom:4px;color:#FFD9A8;font-size:13px}
+.termpop .tx{color:#D8D4CA}
+.termgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px;text-align:left}
+.termcard{background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);padding:12px 13px}
+.termcard .tk{font-size:13.5px;font-weight:800;color:var(--brand-2)}
+.termcard .tv{font-size:12.5px;color:var(--ink-3);margin-top:4px;line-height:1.5}
+.summarybar{
+  background:var(--ink);color:#F2EFE8;border-radius:var(--r-l);
+  padding:14px 18px;font-size:15px;line-height:1.55;margin-bottom:16px;
+}
+.summarybar b{color:#FFD9A8;font-weight:800}
+@media (max-width:760px){
+  .termgrid{grid-template-columns:1fr 1fr}
+  .summarybar{font-size:14px;padding:12px 14px}
+}
