@@ -190,71 +190,134 @@
   /* ------------------------------------------------------------
      F2. 판정
      ------------------------------------------------------------ */
+  function money2(man){ return fmtMoney(man); }
+
   function checkStatus(check, profile, ctx) {
-    var st = { key: check.key, label: check.label, status: 'PASS', detail: '', plain: '' };
+    var st = { key: check.key, label: check.label, status: 'PASS', mine: '', rule: '', out: '' };
 
     if (check.type === 'bool') {
       var v = profile[check.key];
       var expect = check.expect !== undefined ? check.expect : true;
-      if (v === undefined || v === null) { st.status = 'UNKNOWN'; st.detail = '확인할 정보가 없어요'; }
-      else if (v === expect) { st.status = 'PASS'; st.detail = '충족'; }
-      else { st.status = 'FAIL'; st.detail = '충족하지 못함'; }
-      return st;
-    }
-    if (check.type === 'newlywed') {
-      var ms = profile.maritalStatus;
-      if (ms === '기혼' && (profile.marriageYears || 0) >= 3) { st.status = 'FAIL'; st.detail = '혼인 3년 경과'; return st; }
-      if (profile.newlywed) { st.status = 'PASS'; st.detail = '혼인 예고서 제출'; return st; }
-      st.status = 'COND'; st.detail = '혼인 예고서를 내면 가능'; st.gap = 1;
-      return st;
-    }
-    if (check.type === 'months') {
-      var have = profile.subscriptionMonths;
-      if (have === undefined || have === null) { st.status = 'UNKNOWN'; st.detail = '확인 필요'; return st; }
-      if (have >= check.min) { st.status = 'PASS'; st.detail = have + '개월 (필요 ' + check.min + '개월)'; }
-      else {
-        var gap = check.min - have;
-        st.status = gap <= 24 ? 'COND' : 'FAIL';
-        st.detail = have + '개월 (필요 ' + check.min + '개월)';
-        st.gap = gap;
+      st.rule = check.explain || (expect === false ? '이 공급 유형은 집을 소유하지 않아야 지원할 수 있어요' : '이 조건을 충족해야 해요');
+      if (v === undefined || v === null) {
+        st.status = 'UNKNOWN'; st.mine = '확인 필요'; st.out = '값을 알려주시면 바로 판정해요';
+      } else {
+        st.mine = (expect === false) ? (v ? '집을 소유하고 있어요' : '무주택이에요') : (v ? '충족해요' : '안 돼요');
+        if (v === expect) { st.status = 'PASS'; st.out = '조건 충족'; }
+        else { st.status = 'FAIL'; st.out = (expect === false) ? '이 공급 유형에는 지원할 수 없어요' : '이 조건을 충족해야 해요'; }
       }
       return st;
     }
-    if (check.type === 'count') {
-      var c = profile.children;
-      if (c === undefined) { st.status = 'UNKNOWN'; st.detail = '확인 필요'; return st; }
-      if (c >= check.min) { st.status = 'PASS'; st.detail = c + '명 (필요 ' + check.min + '명)'; }
-      else { st.status = 'COND'; st.detail = c + '명 (필요 ' + check.min + '명)'; st.gap = check.min - c; }
+
+    if (check.type === 'newlywed') {
+      var ms = profile.maritalStatus;
+      st.rule = '결혼한 지 3년 이내면 신혼부부 특별공급에 지원할 수 있어요';
+      if (ms === '기혼' && (profile.marriageYears || 0) >= 3) { st.status='FAIL'; st.mine='결혼 3년 경과'; st.out='이 유형에는 지원할 수 없어요'; return st; }
+      if (profile.newlywed) { st.status='PASS'; st.mine='혼인 예고서 제출'; st.out='조건 충족'; return st; }
+      st.status='COND'; st.gap=1; st.mine='혼인 예정 아님'; st.out='혼인 예고서를 내면 지원 가능';
       return st;
     }
+
+    if (check.type === 'months') {
+      var have = profile.subscriptionMonths;
+      st.rule = check.explain || ('최소 ' + check.min + '개월이 필요해요');
+      if (have === undefined || have === null) { st.status='UNKNOWN'; st.mine='확인 필요'; st.out='값을 알려주시면 바로 판정해요'; return st; }
+      st.mine = have + '개월';
+      if (have >= check.min) { st.status='PASS'; st.out='조건 충족'; }
+      else {
+        var gap = check.min - have;
+        st.gap = gap;
+        st.status = gap <= 24 ? 'COND' : 'FAIL';
+        st.out = gap <= 24 ? (gap + '개월 더 모으면 지원 가능') : '통장 기간을 채우기엔 시간이 너무 걸려요';
+      }
+      return st;
+    }
+
+    if (check.type === 'count') {
+      var c = profile.children;
+      st.rule = check.explain || ('자녀 ' + check.min + '명 이상이어야 해요');
+      if (c === undefined || c === null) { st.status='UNKNOWN'; st.mine='확인 필요'; st.out='값을 알려주시면 바로 판정해요'; return st; }
+      st.mine = '자녀 ' + c + '명';
+      if (c >= check.min) { st.status='PASS'; st.out='조건 충족'; }
+      else { st.status='COND'; st.gap = check.min - c; st.out = (check.min - c) + '명 더 있으면 지원 가능'; }
+      return st;
+    }
+
     if (check.type === 'income') {
       var inc = profile.annualIncome;
       var hh = Math.max(1, profile.household || 1);
       var thr = check.threshold[hh] || check.threshold[4];
-      if (inc === undefined) { st.status = 'UNKNOWN'; st.detail = '확인 필요'; return st; }
-      if (inc <= thr) { st.status = 'PASS'; st.detail = fmtMoney(inc) + ' /년 (기준 ' + fmtMoney(thr) + ' 이하)'; }
-      else { st.status = 'FAIL'; st.detail = fmtMoney(inc) + ' /년 (기준 ' + fmtMoney(thr) + ' 초과)'; st.threshold = thr; }
+      st.rule = '연 ' + fmtMoney(thr * 10000) + ' 원 이하여야 해요 (' + hh + '인 기준)';
+      if (inc === undefined || inc === null) { st.status='UNKNOWN'; st.mine='확인 필요'; st.out='연봉을 알려주시면 바로 판정해요'; return st; }
+      st.mine = '연 ' + fmtMoney(inc * 10000) + ' 원';
+      if (inc <= thr) { st.status='PASS'; st.out='조건 충족'; }
+      else { st.status='FAIL'; st.out='기준을 넘어서 이 유형으로는 지원 어려워요'; }
       st.threshold = thr;
       return st;
     }
+
     if (check.type === 'netassets') {
       var na = profile.netAssets;
       var hh2 = Math.max(1, profile.household || 1);
       var thr2 = check.threshold[hh2] || check.threshold[4];
-      if (na === undefined) { st.status = 'UNKNOWN'; st.detail = '확인 필요'; return st; }
-      if (na <= thr2) { st.status = 'PASS'; st.detail = fmtMoney(na) + ' (기준 ' + fmtMoney(thr2) + ' 이하)'; }
-      else { st.status = 'FAIL'; st.detail = fmtMoney(na) + ' (기준 ' + fmtMoney(thr2) + ' 초과)'; }
+      st.rule = '순자산 ' + fmtMoney(thr2 * 10000) + ' 원 이하여야 해요 (' + hh2 + '인 기준)';
+      if (na === undefined || na === null) { st.status='UNKNOWN'; st.mine='확인 필요'; st.out='순자산을 알려주시면 바로 판정해요'; return st; }
+      st.mine = '순자산 ' + fmtMoney(na * 10000) + ' 원';
+      if (na <= thr2) { st.status='PASS'; st.out='조건 충족'; }
+      else { st.status='FAIL'; st.out='기준을 넘어서 이 유형으로는 지원 어려워요'; }
       st.threshold = thr2;
       return st;
     }
+
     if (check.type === 'area') {
-      if (!ctx.maxArea) { st.status = 'PASS'; st.detail = '공급 평형 제한 없음'; return st; }
-      if (ctx.requestArea && ctx.requestArea <= ctx.maxArea) { st.status = 'PASS'; st.detail = ctx.requestArea + '㎡ 이내'; }
-      else { st.status = 'COND'; st.detail = '공급 평형 ' + ctx.maxArea + '㎡ 이하'; st.gap = 1; }
+      st.rule = '이 단지는 전용 ' + (ctx.maxArea ? ctx.maxArea : '-') + '㎡ 이하만 공급해요';
+      if (!ctx.maxArea) { st.status='PASS'; st.mine='-'; st.out='조건 충족'; return st; }
+      if (ctx.requestArea && ctx.requestArea <= ctx.maxArea) {
+        st.status='PASS'; st.mine='희망 ' + ctx.requestArea + '㎡'; st.out='조건 충족';
+      } else {
+        st.status='COND'; st.gap=1;
+        st.mine = ctx.requestArea ? ('희망 ' + ctx.requestArea + '㎡') : '평형 미정';
+        st.out = (ctx.requestArea ? ctx.requestArea + '㎡는 안 나와요. ' : '') + '평형을 ' + ctx.maxArea + '㎡ 이하로 좁히면 돼요';
+      }
       return st;
     }
+
     st.status = 'UNKNOWN';
+    st.mine = '확인 필요';
+    st.rule = '판정하려면 값이 필요해요';
+    st.out = '값을 알려주시면 바로 판정해요';
     return st;
+  }
+
+  function dsrCheck(bd, profile) {
+    var st = { key:'dsr', label:'대출 부담', status:'PASS', mine:'', rule:'', out:'' };
+    st.rule = '매달 갚는 돈이 월 수입의 ' + D.TAX.dsrLimit + '% 이하여야 해요';
+    if (!bd.loanAmount) {
+      st.status = 'PASS'; st.mine = '대출 없음'; st.out = '조건 충족'; return st;
+    }
+    if (!profile.monthlyIncome) {
+      st.status = 'UNKNOWN'; st.soft = true;
+      st.mine = '월 수입 확인 필요';
+      st.out = '월 수입을 알면 힘들지 판단할 수 있어요';
+      return st;
+    }
+    var mp = bd.monthly;
+    var dsr = Math.round(mp / profile.monthlyIncome * 1000) / 10;
+    st.mine = '월 ' + fmtMoney(mp) + ' 원 ÷ 월 ' + fmtMoney(profile.monthlyIncome) + ' 원';
+    st.dsr = dsr;
+    if (dsr <= D.TAX.dsrLimit) { st.status='PASS'; st.out = dsr + '% — 부담 괜찮아요'; }
+    else { st.status='FAIL'; st.out = dsr + '% — 지금 대출 조건으로는 어려워요'; }
+    return st;
+  }
+
+  function matchesPuzzle(c, puzzle) {
+    if (!puzzle || !puzzle.match) return true;
+    if (puzzle.match.kinds && puzzle.match.kinds.indexOf(c.kind) < 0) return false;
+    if (puzzle.match.supply && c.supplyTypes) {
+      var ok = c.supplyTypes.some(function (t){ return puzzle.match.supply.indexOf(t) >= 0; });
+      if (!ok) return false;
+    }
+    return true;
   }
 
   function judge(candidate, profile) {
@@ -265,142 +328,138 @@
     var trust = trustGate(candidate);
     var rs = null;
     var supplyType = candidate.supplyTypes[0];
+    var COST = global.JM.cost;
 
     if (candidate.kind === '분양' && D.RULESETS[supplyType]) {
       rs = D.RULESETS[supplyType];
       var ctx = { maxArea: candidate.unit, requestArea: profile.requestArea || null };
       rs.checks.forEach(function (chk) {
         var st = checkStatus(chk, profile, ctx);
-        st.rule = rs.id;
+        st.ruleSet = rs.id;
         st.effective = rs.effective_from;
         checks.push(st);
       });
     }
 
-    /* --- 신뢰 게이트 --- */
-    if (trust.level === 'BAD') {
-      unknowns.push({ key: '최근 실거래', why: trust.desc, action: '최근 거래가 있는 주변 단지를 대신 보거나, 중개사에게 현재 거래가 있는지 확인' });
-    }
+    var bd = COST.buildBreakdown(candidate, profile, {});
+    var dsr = dsrCheck(bd, profile);
+    checks.push(dsr);
 
-    /* --- 예산 --- */
-    var budgetFail = false;
-    var budgetCond = false;
-    if (profile.budget && candidate.price > profile.budget) {
+    var budgetSt = { key:'budget', label:'내 예산', status:'PASS', mine:'', rule:'집값이 예산 이하여야 해요', out:'' };
+    if (profile.budget === undefined || profile.budget === null) {
+      budgetSt.status = 'UNKNOWN'; budgetSt.soft = false;
+      budgetSt.mine = '확인 필요';
+      budgetSt.out = '예산을 알려주시면 바로 판정해요';
+      unknowns.push({ key:'내 예산', why:'얼마까지 살 수 있는지 몰라 집값과 비교하지 못했어요', action:'상단에서 예산을 고쳐주세요' });
+    } else if (candidate.price > profile.budget) {
       var over = candidate.price - profile.budget;
       var ratio = over / profile.budget;
-      if (ratio <= 0.25) {
-        budgetCond = true;
-        reasons.push({ kind: 'cond', text: '집값이 예산을 ' + fmtMoney(over) + ' 넘어요. 예산을 조금 조정하면 가능합니다.' });
-      } else {
-        budgetFail = true;
-        reasons.push({ kind: 'bad', text: '집값이 예산 ' + fmtMoney(profile.budget) + '을 ' + fmtMoney(over) + ' 넘습니다. 지금 사면 예산이 모자라요.' });
-      }
+      budgetSt.status = ratio <= 0.25 ? 'COND' : 'FAIL';
+      budgetSt.mine = '예산 ' + fmtMoney(profile.budget);
+      budgetSt.out = ratio <= 0.25
+        ? ('예산을 ' + fmtMoney(over) + ' 원 더 확보하면 가능해요')
+        : ('집값이 예산을 ' + fmtMoney(over) + ' 원 넘어요');
+    } else {
+      budgetSt.mine = '예산 ' + fmtMoney(profile.budget);
+      budgetSt.out = '조건 충족';
     }
+    checks.push(budgetSt);
 
-    /* --- 매매 보유기간 --- */
     if (candidate.kind === '매매' && (profile.holdingYears === undefined || profile.holdingYears === null)) {
-      unknowns.push({ key: '보유 기간', why: '언제부터 집을 소유하고 계신지 몰라 양도소득세 중과 여부를 계산하지 못했어요', action: '보유 시작 시점을 알려주세요' });
+      unknowns.push({ key:'보유 기간', why:'언제부터 집을 소유하고 계신지 몰라 양도소득세 중과 여부를 계산하지 못했어요', action:'보유 시작 시점을 알려주세요' });
     }
 
-    /* --- 경쟁 --- */
     var competitionFail = false;
     if (candidate.competition && candidate.households && candidate.households <= 5 && candidate.competition >= 20) {
       competitionFail = true;
-      reasons.push({ kind: 'bad', text: '아직 안 팔린 집이 ' + candidate.households + '채인데 ' + candidate.competition + '명이 지원합니다. 지금 신청하면 낙찰 확률이 거의 없어요.' });
-    } else if (candidate.competition && candidate.competition >= 50) {
-      reasons.push({ kind: 'warn', text: '지금 지원자는 ' + candidate.competition + '명입니다. 떨어질 수 있어요.', });
+      reasons.push({ kind:'bad', text:'아직 안 팔린 집이 ' + candidate.households + '채인데 ' + candidate.competition + '명이 지원합니다. 지금 신청하면 떨어질 가능성이 높아요.' });
     }
 
-    /* --- 판정 종합 --- */
     var hasUnknown = false, hasFail = false, hasCond = false;
     checks.forEach(function (st) {
-      if (st.status === 'UNKNOWN') hasUnknown = true;
+      if (st.status === 'UNKNOWN') { if (!st.soft) hasUnknown = true; }
       else if (st.status === 'FAIL') hasFail = true;
       else if (st.status === 'COND') hasCond = true;
     });
 
-    if (budgetFail) hasFail = true;
-    if (budgetCond && !hasFail) hasCond = true;
-    if (hasUnknown) verdict = 'UNKNOWN';
-    else if (hasFail) verdict = 'NOT_NOW';
-    else if (hasCond) verdict = 'CONDITIONAL';
-    if (competitionFail && verdict !== 'UNKNOWN') verdict = 'NOT_NOW';
-    if (trust.level === 'BAD' && candidate.kind === '매매') verdict = 'UNKNOWN';
+    if (trust.level === 'BAD') {
+      unknowns.push({ key:'최근 실거래', why: trust.desc, action:'최근 거래가 있는 주변 단지를 대신 보거나, 중개사에게 지금 거래가 있는지 확인' });
+    }
 
-    /* --- 사유 정리 --- */
     checks.forEach(function (st) {
-      if (st.status === 'PASS') return;
-      if (st.status === 'COND') {
-        var t = '조건을 맞추면 가능';
-        if (st.key === 'subscription_period') t = '청약통장을 ' + st.gap + '개월 더 모으면 됩니다';
-        else if (st.key === 'children') t = '자녀가 ' + st.gap + '명 더 있어야 지원할 수 있어요';
-        else if (st.key === 'exclusive_area') t = '공급 평형 이하로 좁히면 됩니다';
-        reasons.push({ kind: 'cond', text: t, detail: st.label + ' · ' + st.detail });
-      } else if (st.status === 'FAIL') {
-        var t2 = '지금으로는 어렵습니다';
-        if (st.key === 'homeowner') t2 = '이미 집을 소유하고 있어 이 공급 유형에는 지원할 수 없어요';
-        else if (st.key === 'income') t2 = '소득이 기준을 넘어서 이 공급 유형으로는 지원할 수 없어요';
-        else if (st.key === 'net_assets') t2 = '순자산이 기준을 넘어서 이 공급 유형으로는 지원할 수 없어요';
-        else if (st.key === 'newlywed') t2 = '혼인 예고서가 있어야 지원할 수 있어요';
-        else if (st.key === 'subscription_period') t2 = '통장 기간을 채우기엔 시간이 너무 걸려요';
-        reasons.push({ kind: 'bad', text: t2, detail: st.label + ' · ' + st.detail });
-      } else if (st.status === 'UNKNOWN') {
-        unknowns.push({ key: st.label, why: st.detail, action: '값을 입력하면 바로 판정돼요' });
+      if (st.status === 'UNKNOWN' && !st.soft) {
+        unknowns.push({ key: st.label, why: st.rule + ' — ' + st.out, action:'값을 입력하면 바로 판정돼요' });
       }
     });
 
-    /* --- 첫 걸음 --- */
-    var firstStep = buildFirstStep(candidate, profile, checks, verdict, reasons);
+    if (hasUnknown) verdict = 'UNKNOWN';
+    else if (hasFail) verdict = 'NOT_NOW';
+    else if (hasCond) verdict = 'CONDITIONAL';
+    if (competitionFail) verdict = 'NOT_NOW';
+    if (trust.level === 'BAD' && candidate.kind === '매매') verdict = 'UNKNOWN';
+
+    var firstStep = buildFirstStep(candidate, profile, checks, verdict, reasons, bd, trust);
     var plan = buildPlan(candidate, profile, checks, verdict, reasons, unknowns, trust, firstStep);
 
     return {
       candidate: candidate,
       verdict: verdict,
       competitionFail: competitionFail,
-      budgetFail: budgetFail,
-      budgetCond: budgetCond,
+      trust: trust,
       checks: checks,
       reasons: reasons,
       unknowns: unknowns,
-      trust: trust,
       firstStep: firstStep,
       plan: plan,
       ruleSet: rs,
-      supplyType: supplyType
+      supplyType: supplyType,
+      cost: bd
     };
   }
 
-  function buildFirstStep(c, profile, checks, verdict, reasons) {
+  function buildFirstStep(c, profile, checks, verdict, reasons, bd, trust) {
     var cond = checks.filter(function (s){ return s.status === 'COND'; })[0];
     var bad = (reasons || []).filter(function (r){ return r.kind === 'bad'; })[0];
 
     if (verdict === 'NOT_NOW') {
-      return { text: '지금 신청하지 말고 기다리기',
+      return { text:'지금 신청하지 말고 기다리기',
                sub: bad ? bad.text : (c.nextAnnounce ? '다음 공고는 ' + fmtDate(c.nextAnnounce) + ' 예정이에요' : '조건을 먼저 정리해 보세요'),
-               kind: 'wait' };
-    }
-    if (cond && cond.key === 'subscription_period') {
-      return { text: '청약통장에 매달 납입하기',
-               sub: '지금 ' + profile.subscriptionMonths + '개월 · ' + cond.gap + '개월 더 모으면 지원 가능',
-               kind: 'prepare' };
-    }
-    if (cond && cond.key === 'children') {
-      return { text: '자녀 수에 맞는 공급 유형으로 다시 보기', sub: '자녀 ' + profile.children + '명 기준', kind: 'prepare' };
-    }
-    if (cond && cond.key === 'newlywed') {
-      return { text: '혼인 예고서 발급받기', sub: '관할 주민센터에서 바로 나옵니다', kind: 'prepare' };
+               kind:'wait' };
     }
     if (c.kind === '분양' && c.applyEnd) {
       var h = hoursLeft(c.applyEnd, D.PROTO_NOW);
       if (h > 0 && h < 24) {
-        return { text: '오늘 ' + fmtDateShort(c.applyEnd) + ' 접수 마감 전까지 신청', sub: '약 ' + Math.round(h) + '시간 남음', kind: 'urgent' };
+        return { text:'오늘 ' + fmtDateShort(c.applyEnd) + ' 접수 마감 전까지 신청', sub:'약 ' + Math.round(h) + '시간 남음', kind:'urgent' };
       }
     }
-    if (c.kind === '매매') {
-      return { text: '총비용표를 확인한 뒤 중개사에게 연락하기', sub: '취득세·보수까지 합친 금액', kind: 'prepare' };
+    if (cond && cond.key === 'subscription_period') {
+      return { text:'청약통장에 매달 납입하기', sub:'지금 ' + profile.subscriptionMonths + '개월 · ' + cond.gap + '개월 더 모으면 지원 가능', kind:'prepare' };
     }
-    return { text: '공고 전문의 자격 항목부터 체크하기', sub: '직접 확인할 수 있어요', kind: 'prepare' };
+    if (cond && cond.key === 'newlywed') {
+      return { text:'혼인 예고서 발급받기', sub:'관할 주민센터에서 바로 나옵니다', kind:'prepare' };
+    }
+    if (cond && cond.key === 'children') {
+      return { text:'자녀 수에 맞는 공급 유형으로 다시 보기', sub:'자녀 ' + profile.children + '명 기준', kind:'prepare' };
+    }
+    if (cond && cond.key === 'budget') {
+      return { text:'예산을 조금 더 확보하는 방법부터 보기', sub:cond.out, kind:'prepare' };
+    }
+    if (cond && cond.key === 'exclusive_area') {
+      return { text:'평형 ' + c.unit + '㎡ 이하로 좁혀 보기', sub:'이 단지는 전용 ' + c.unit + '㎡까지만 나와요', kind:'prepare' };
+    }
+    if (c.kind === '매매' && profile.homeowner) {
+      return { text:'내 집부터 팔기', sub:'잔돈이 이어져야 옮길 수 있어요', kind:'prepare' };
+    }
+    if (c.kind === '매매') {
+      if (trust && trust.level === 'BAD') {
+        return { text:'실거래가 확인된 집으로 다시 보기', sub: trust.desc, kind:'prepare' };
+      }
+      return { text:'총비용표를 확인한 뒤 중개사에게 연락하기',
+               sub:'지금 필요한 돈 ' + fmtMoney(bd.upfront) + '원 · 취득세·보수 포함', kind:'prepare' };
+    }
+    return { text:'공고 전문의 자격 항목부터 체크하기', sub:'직접 확인할 수 있어요', kind:'prepare' };
   }
+
 
   function buildPlan(c, profile, checks, verdict, reasons, unknowns, trust, firstStep) {
     var steps = [];
@@ -492,6 +551,7 @@
     fmtDateShort: fmtDateShort,
     esc: esc,
     hoursLeft: hoursLeft,
-    monthsBetween: monthsBetween
+    monthsBetween: monthsBetween,
+    matchesPuzzle: matchesPuzzle
   };
 })(window);

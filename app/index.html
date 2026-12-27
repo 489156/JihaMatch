@@ -3,62 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>JihaMatch — 지금 가능한 것과 그 첫 걸음</title>
-<meta name="description" content="부동산을 모르는 사람에게, 지금 가능한 것과 그 첫 걸음을 알려주는 서비스. 프로토타입.">
+<title>JihaMatch — 지금 가능한 집부터</title>
+<meta name="description" content="매물을 찾아주는 게 아니라, 지금 사도 되는지부터 알려주는 곳. 한국 개인 맞춤 거주지 이전 계획 서비스.">
 <link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
 
 <div class="protobar" role="note">
-  <span class="protobar-dot"></span>
-  <span><b>프로토타입</b> · 예시 데이터로 동작하는 데모입니다. 실제 판정·권유가 아니며, 표시된 금액·공급 일정은 모두 가짜입니다.</span>
+  <span class="protobar-mark">프로토타입</span>
+  <span>예시 데이터로 동작하는 데모입니다. 금액·공급 일정·판정은 모두 가짜예요.</span>
 </div>
 
 <header class="topbar">
   <div class="topbar-in">
     <a class="brand" href="#/" aria-label="JihaMatch 홈">
       <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 28 28" width="26" height="26"><path d="M4 12.4 14 4l10 8.4V24a1 1 0 0 1-1 1h-5.6v-6.2h-6.8V25H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        <svg viewBox="0 0 24 24" width="17" height="17"><path d="M3.6 10.8 12 4l8.4 6.8V19a1 1 0 0 1-1 1h-4.5v-5.3H9.1V20H4.6a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/></svg>
       </span>
       <span class="brand-text">JihaMatch</span>
     </a>
-    <nav class="topnav" aria-label="주요 메뉴">
-      <a href="#/" data-tab="home">판정</a>
-      <a href="#/plan" data-tab="plan">실행 계획</a>
-      <a href="#/alerts" data-tab="alerts">알림 <span class="pill" id="alertCount">0</span></a>
-      <a href="#/history" data-tab="history">기록</a>
-      <a href="#/audit" data-tab="audit">감사 로그</a>
-    </nav>
-    <div class="topbar-right">
-      <button class="icon-btn" id="btnResetTop" type="button" title="처음부터 다시" aria-label="처음부터 다시">&#8634;</button>
-      <button class="btn btn-ghost btn-sm" id="btnProfile" type="button">내 조건 확인</button>
+    <div class="topbar-actions">
+      <a class="btn btn-outline btn-sm" href="#/conditions" data-tab="conditions">내 조건</a>
+      <button class="icon-btn" id="btnResetTop" type="button" title="처음부터 다시" aria-label="처음부터 다시" aria-label="처음부터 다시">
+        <svg viewBox="0 0 24 24" width="17" height="17"><path d="M19.5 11.5a7.5 7.5 0 1 0-2.2 5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19.5 4.5v7h-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </div>
   </div>
+  <div class="topbar-rule" aria-hidden="true"></div>
 </header>
 
 <main id="view" class="view" tabindex="-1"></main>
 
-<nav class="tabbar" aria-label="모바일 메뉴">
-  <a href="#/" data-tab="home"><span class="tab-ico" aria-hidden="true">◎</span>판정</a>
-  <a href="#/plan" data-tab="plan"><span class="tab-ico" aria-hidden="true">☑</span>실행 계획</a>
-  <a href="#/alerts" data-tab="alerts"><span class="tab-ico" aria-hidden="true">◔</span>알림</a>
-  <a href="#/history" data-tab="history"><span class="tab-ico" aria-hidden="true">≡</span>기록</a>
+<nav class="tabbar" aria-label="주요 메뉴">
+  <a href="#/results" data-tab="results"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m7.8 12 2.6 2.6 5-5.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tab-t">판정</span></a>
+  <a href="#/plan" data-tab="plan"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 6.5h16M4 12h16M4 17.5h10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="tab-t">실행 계획</span></a>
+  <a href="#/alerts" data-tab="alerts"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M18 14.5v-4a6 6 0 1 0-12 0v4l-1.6 2.6h15.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 20a2.1 2.1 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><span class="tab-t">알림</span></a>
+  <a href="#/history" data-tab="history"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.2V12l3.2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tab-t">기록</span></a>
 </nav>
 
-<div class="sheet-wrap" id="sheetWrap" hidden>
-  <div class="sheet-backdrop" data-close-sheet></div>
-  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-    <header class="sheet-head">
-      <h2 id="sheetTitle">내 조건</h2>
-      <button class="icon-btn" type="button" data-close-sheet aria-label="닫기">✕</button>
-    </header>
-    <div class="sheet-body" id="sheetBody"></div>
-    <footer class="sheet-foot" id="sheetFoot"></footer>
-  </section>
-</div>
-
 <div class="termpop" id="termPop" style="display:none" role="tooltip"></div>
-
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="assets/data.js"></script>

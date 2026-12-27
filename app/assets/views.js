@@ -1,7 +1,6 @@
 /* ============================================================
-   JihaMatch 프로토타입 — 화면
-   ------------------------------------------------------------
-   렌더링은 순수 함수. 상태는 JM.state 에서 읽고, 이벤트는 app.js 가 연결.
+   JihaMatch — 화면
+   공고서 조판: 헤어라인 · 라벨 캡션 · 표형 근거 · 판정 도장
    ============================================================ */
 (function (global) {
   'use strict';
@@ -11,627 +10,526 @@
   var COST = global.JM.cost;
 
   var VERDICT = {
-    POSSIBLE:    { label: '지금 가능',         short: '가능',     tone: 'good' },
-    CONDITIONAL: { label: '조건 맞추면 가능',  short: '조건부',   tone: 'warn' },
-    NOT_NOW:     { label: '지금 불가',         short: '불가',     tone: 'bad'  },
-    UNKNOWN:     { label: '확인 필요',         short: '확인필요', tone: 'unk'  }
+    POSSIBLE:    { label: '지금 가능',        tone: 'good' },
+    CONDITIONAL: { label: '조건 맞추면 가능', tone: 'warn' },
+    NOT_NOW:     { label: '지금 불가',        tone: 'bad'  },
+    UNKNOWN:     { label: '확인 필요',        tone: 'unk'  }
+  };
+  var STAMP = {
+    POSSIBLE: '지금 가능', CONDITIONAL: '조건부', NOT_NOW: '아직 불가', UNKNOWN: '확인 필요'
   };
 
-  function esc(s){ return E.esc(s); }
-  function money(man){ return E.fmtMoney(man); }
+  var PICON = {
+    home: '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M3.6 10.8 12 4l8.4 6.8V19a1 1 0 0 1-1 1h-4.5v-5.3H9.1V20H4.6a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    swap: '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 8.5h13m0 0-3.6-3.6M17 8.5l-3.6 3.6M20 15.5H7m0 0 3.6-3.6M7 15.5l3.6 3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 3.2 19 6v6c0 4.3-2.9 7.6-7 8.8-4.1-1.2-7-4.5-7-8.8V6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2.2 2.2L15.4 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
 
-  function stamp(v){
-    return '<span class="stamp" data-v="' + v + '">' + esc(VERDICT[v].label) + '</span>';
-  }
+  function esc(s) { return E.esc(s); }
+  function money(man) { return E.fmtMoney(man); }
 
-  function plainTag(t){
-    return '<span class="stamp-plain ' + (t.tone || '') + '">' + esc(t.text) + '</span>';
-  }
-
-  /* ============================================================
-     진입 화면
-     ============================================================ */
-  function home() {
-    var h = [];
-    h.push('<section class="hero">');
-    h.push('<h1>지금 가능한 것과<br>그 첫 걸음</h1>');
-    h.push('<p class="lead">부동산을 모르는 사람에게, 지금 당장 할 수 있는 것부터 알려드려요.</p>');
-    h.push('<div class="hero-box">');
-    h.push('<div class="q">지금 무엇을 준비하고 계세요?</div>');
-    h.push('<div class="qhint">한 문장만 적어 주세요. 나머지는 저희가 맞춰 봅니다.</div>');
-    h.push('<textarea class="goal" id="goalInput" placeholder="예) 전세 2억인데 월세로 바꾸면 이득인가요?"></textarea>');
-    h.push('<div class="hero-actions">');
-    h.push('<button class="btn btn-lg" id="btnGoal" type="button">이 조건으로 판정해 볼게요</button>');
-    h.push('<button class="btn btn-quiet btn-sm" id="btnExampleHome" type="button">예시로 시작하기</button>');
-    h.push('</div>');
-    h.push('<div class="examples">');
-    h.push('<div class="ex-label">이런 문장으로도 시작할 수 있어요</div>');
-    h.push('<div class="ex-list">');
-    D.EXAMPLES.forEach(function (ex) {
-      h.push('<button class="ex-btn" type="button" data-example="' + esc(ex) + '">' + esc(ex) + '</button>');
-    });
-    h.push('</div></div>');
-    h.push('</div>');
-    h.push('</section>');
-
-    h.push('<section class="termgrid">');
-    [['전용면적', '집 안쪽 벽을 기준으로 넓이를 재는 기준. 84㎡는 25평 조금 넘어요'],
-     ['청약통장', '공급을 받으려고 미리 만들어 두는 전용 통장. 얼마나 오래 모았는지가 자격이에요'],
-     ['잔여 세대', '아직 안 팔린 집의 수'],
-     ['실거래가', '실제로 거래가 성립된 금액. 내놓는 가격(호가)과 다를 수 있어요']
-    ].forEach(function (t) {
-      h.push('<div class="termcard"><div class="tk">' + esc(t[0]) + '</div><div class="tv">' + esc(t[1]) + '</div></div>');
-    });
-    h.push('</section>');
-
-    h.push('<section class="helpbox">');
-    h.push('<div class="hi" aria-hidden="true">?</div>');
-    h.push('<div><h3>1분짜리 도움말</h3>');
-    h.push('<p>부동산 용어를 몰라도 괜찮아요. 전용면적이 뭔지, 청약통장이 뭔지, 잔여 세대가 뭔지는 이 서비스가 설명해 드립니다. 지금 가능한지부터 판정하고, 그다음에 할 일을 한 개씩 알려드려요.</p></div>');
-    h.push('</section>');
-    return h.join('');
-  }
-
-  /* ============================================================
-     확인 카드 — 추정 조건
-     ============================================================ */
-  var COND_FIELDS = [
-    { key:'region',      mark:'◎', label:'갈 곳' },
-    { key:'money',       mark:'₩', label:'돈' },
-    { key:'household',   mark:'⌂', label:'가족' },
-    { key:'timing',      mark:'◷', label:'언제' },
-    { key:'eligibility', mark:'✓', label:'자격' }
-  ];
-
-  function condValues(p) {
-    return {
-      region: (p.to ? p.to : '서울') + ' 쪽으로 옮기고 싶어요' +
-              (p.commute ? '<small>직장까지 ' + p.commute + '분 안 · ' + esc(p.from || '현재 위치') + ' 출발</small>' : ''),
-      money: '예산 ' + money(p.budget) + ' (' + esc(p.intent) + ')' +
-             '<small>대출 ' + money(Math.round(p.budget * 0.6)) + '까지 포함</small>',
-      household: p.household + '인 가구' + (p.children ? ' · 자녀 ' + p.children + '명' : '') +
-                 '<small>' + esc(p.maritalStatus) + ' · ' + esc(p.employment) + '</small>',
-      timing: p.months + '개월 이내' +
-              '<small>' + (p.newlywed ? '신혼부부 특별공급 가능' : '일반 공급 위주') + '</small>',
-      eligibility: (p.homeowner ? '집을 소유 중' : '무주택') + ' · 청약통장 ' + p.subscriptionMonths + '개월' +
-                   '<small>월 소득 ' + money(p.monthlyIncome) + ' · 순자산 ' + money(p.netAssets) + '</small>'
-    };
-  }
-
-  function confirm(p, guessed, need) {
-    var vals = condValues(p);
-    var h = [];
-    h.push('<div class="confirm-wrap">');
-    h.push('<div class="confirm-head"><h1>이렇게 이해했는데, 맞나요?</h1>');
-    h.push('<p>틀린 부분은 고쳐주세요. 고친 만큼 판정이 정확해집니다.</p></div>');
-    h.push('<div class="card card-p">');
-    h.push('<div class="cond-list">');
-    COND_FIELDS.forEach(function (f) {
-      var isGuess = guessed[f.key] || (f.key === 'eligibility' && (guessed.subscriptionMonths || guessed.monthlyIncome || guessed.netAssets));
-      h.push('<div class="cond-row">');
-      h.push('<div class="cond-key"><span aria-hidden="true">' + f.mark + '</span>' + esc(f.label) + '</div>');
-      h.push('<div class="cond-val">' + vals[f.key] + (isGuess ? ' <span class="stamp-plain">추정</span>' : '') + '</div>');
-      h.push('<button class="cond-edit" type="button" data-edit="' + f.key + '">바꾸기</button>');
-      h.push('</div>');
-    });
-    h.push('</div>');
-    h.push('</div>');
-
-    if (need) {
-      h.push('<div class="guess-note">');
-      h.push('<b>추측한 부분 1개</b> — ' + esc(need.label) + '을 아직 모릅니다.<br>');
-      h.push(esc(need.why) + '. 이 값이 "지금 신청할 수 있는지"를 가장 많이 바꿔요.');
-      h.push('<div><button class="btn btn-sm" type="button" id="btnNeed">' + esc(need.label) + ' 입력하기</button></div>');
-      h.push('</div>');
-    } else {
-      h.push('<div class="notice info" style="margin-top:18px;"><span class="ni" aria-hidden="true">✓</span>');
-      h.push('<div>필요한 조건이 모두 입력되었어요. 판정 결과와 근거를 바로 보여드릴게요.</div></div>');
+  function groupDigits(n) {
+    var s = String(n), out = '', c = 0;
+    for (var i = s.length - 1; i >= 0; i--) {
+      out = s.charAt(i) + out;
+      c++;
+      if (c % 3 === 0 && i > 0) out = ',' + out;
     }
-
-    h.push('<p style="text-align:center;font-size:13px;color:var(--ink-3);margin-top:14px;">조건을 바꾸면 판정이 바로 다시 계산돼요.</p>');
-    h.push('<div class="hero-actions" style="margin-top:20px;justify-content:center;">');
-    h.push('<button class="btn btn-lg" id="btnToDash" type="button">판정 결과 보기</button>');
-    h.push('<button class="btn btn-quiet" type="button" id="btnBackHome">문장 다시 쓰기</button>');
-    h.push('</div>');
-    h.push('</div>');
-    return h.join('');
+    return out;
   }
 
-  /* ============================================================
-     3칸 대시보드
-     ============================================================ */
-  function bucketOf(c, d) {
-    if (d.verdict === 'NOT_NOW' || d.verdict === 'UNKNOWN') return 'no';
-    if (c.applyEnd) {
-      var days = (new Date(c.applyEnd) - D.PROTO_NOW) / 86400000;
-      if (days >= -30 && days <= 30) return 'soon';
-    }
-    return 'ok';
+  function stampHtml(v, big) {
+    return '<span class="stamp' + (big ? ' stamp-lg' : '') + '" data-v="' + v + '">' + esc(STAMP[v] || v) + '</span>';
   }
 
-  function itemCard(c, d) {
+  function puzzleById(id) {
+    var list = D.PUZZLES || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+  function puzzleTitle(p) {
+    if (!p || !p.puzzle) return '첫 집 사기';
+    var pz = puzzleById(p.puzzle);
+    return pz ? pz.title : '첫 집 사기';
+  }
+
+  /* ---------- 진입 ---------- */
+  function home(puzzleId) {
     var h = [];
-    var line = '';
-    if (c.kind === '분양') {
-      line = '공급 ' + c.households.toLocaleString('ko-KR') + '채 · 지원자 ' + c.competition + '명' +
-              (c.applyEnd ? ' · 접수 ' + E.fmtDateShort(c.applyStart) + '~' + E.fmtDateShort(c.applyEnd) : '');
-    } else {
-      line = '실거래 ' + c.trades3m + '건 · 마지막 ' + E.fmtDateShort(c.lastTradeDate);
-    }
-    h.push('<button class="item" type="button" data-item="' + esc(c.id) + '">');
-    h.push('<div class="item-top"><span class="item-name">' + esc(c.name) + '</span>' + stamp(d.verdict) + '</div>');
-    h.push('<div class="item-price num">' + money(c.price) + ' <small>' + esc(c.region) + ' · ' + c.unit + '㎡</small></div>');
-    h.push('<div class="item-line"><span class="dot" aria-hidden="true">·</span><span>' + esc(line) + '</span></div>');
-    var edge = d.verdict === 'POSSIBLE' ? 'var(--brand)' : (d.verdict === 'CONDITIONAL' ? 'var(--amber)' : 'var(--red)');
-    h.push('<div class="item-step" style="border-left-color:' + edge + ';"><b>첫 걸음</b> — ' + esc(d.firstStep.text) + '<br><span style="color:var(--ink-3)">' + esc(d.firstStep.sub) + '</span></div>');
-    h.push('</button>');
-    return h.join('');
-  }
+    h.push('<section class="hero"><div class="hero-in">');
+    h.push('<p class="hero-eyebrow">개인 맞춤 거주지 이전 계획</p>');
+    h.push('<h1 class="hero-title">지금 집을 <span class="mark">사도 될까요?</span></h1>');
+    h.push('<p class="hero-lead">매물을 찾아주는 게 아니라, <b>지금 사도 되는지부터</b> 알려주는 곳입니다.<br>조건 세 개만 알려주시면 지금 가능한 것과 아직 안 되는 것을 나눠드려요.</p>');
+    h.push('<div class="steps">');
+    h.push('<div class="step"><div class="step-n">STEP 01</div><div class="step-t">조건 확인</div><div class="step-d">예산 · 통장 · 가족수</div></div>');
+    h.push('<div class="step"><div class="step-n">STEP 02</div><div class="step-t">판정</div><div class="step-d">규칙에 걸리는 이유까지</div></div>');
+    h.push('<div class="step"><div class="step-n">STEP 03</div><div class="step-t">첫 걸음</div><div class="step-d">무엇부터 하면 돼요</div></div>');
+    h.push('</div></div></section>');
 
-  function dashboard(p, decisions) {
-    var h = [];
-    var counts = { POSSIBLE:0, CONDITIONAL:0, NOT_NOW:0, UNKNOWN:0 };
-    decisions.forEach(function (d){ counts[d.verdict] = (counts[d.verdict] || 0) + 1; });
-
-    h.push('<div class="page-head">');
-    h.push('<h1>지금 어떻게 해야 해요</h1>');
-    h.push('<div class="sub">2026년 12월 7일 월요일 · 조건: ' + esc(p.to || '서울') + ' · 예산 ' + money(p.budget) +
-           ' · 통장 ' + p.subscriptionMonths + '개월</div>');
-    h.push('</div>');
-
-    h.push('<div class="verdictbar">');
-    ['POSSIBLE','CONDITIONAL','NOT_NOW','UNKNOWN'].forEach(function (v) {
-      h.push('<button class="vb-cell" type="button" data-v="' + v + '" data-filter="' + v + '">');
-      h.push('<div class="vb-n num">' + counts[v] + '</div>');
-      h.push('<div class="vb-l">' + esc(VERDICT[v].label) + '</div>');
+    h.push('<div class="wrap below"><section class="sec">');
+    h.push('<div class="sec-head"><h2 class="sec-title">지금은 어떤 상황이에요?</h2></div>');
+    h.push('<p class="puzzle-lead">집을 사야 하는지, 갈아타는지가 먼저예요. 나중에 바꿀 수 있어요.</p>');
+    h.push('<div class="puzzle-grid">');
+    (D.PUZZLES || []).forEach(function (p) {
+      var on = (puzzleId === p.id);
+      h.push('<button type="button" class="puzzle' + (on ? ' on' : '') + '" data-puzzle="' + p.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">');
+      h.push('<span class="puzzle-mark" aria-hidden="true">' + (PICON[p.icon] || PICON.home) + '</span>');
+      h.push('<div class="puzzle-t">' + esc(p.title) + '</div>');
+      h.push('<div class="puzzle-s">' + esc(p.sub) + '</div>');
+      h.push('<div class="puzzle-n">' + esc(p.note || '') + '</div>');
       h.push('</button>');
     });
     h.push('</div>');
-
-    var bOk = decisions.filter(function (d) { return bucketOf(d.candidate, d) === 'ok'; }).length;
-    var bSoon = decisions.filter(function (d) { return bucketOf(d.candidate, d) === 'soon'; }).length;
-    var bNo = decisions.filter(function (d) { return bucketOf(d.candidate, d) === 'no'; }).length;
-    h.push('<div class="summarybar"><b>' + bOk + '곳</b>은 지금 살 수 있어요. <b>' + bSoon + '곳</b>은 이번 달 안에 마감나고, <b>' + bNo + '곳</b>은 지금 신청하면 안 돼요.</div>');
-
-    var buckets = [
-      { k:'ok',   h:'지금 가능한 것',        s:'요건을 맞추면서 지금 시작할 수 있어요' },
-      { k:'soon', h:'놓치면 아쉬운 것',      s:'기한이 30일 안에 지나가요' },
-      { k:'no',   h:'지금 하면 안 되는 것',  s:'조건을 맞추거나 기다려야 해요' }
-    ];
-
-    h.push('<div class="buckets">');
-    buckets.forEach(function (b) {
-      var items = decisions.filter(function (d){ return bucketOf(d.candidate, d) === b.k; });
-      h.push('<section class="bucket" data-b="' + b.k + '">');
-      h.push('<header class="bucket-head"><h3>' + esc(b.h) + '</h3><div class="sub">' + esc(b.s) + ' · ' + items.length + '건</div></header>');
-      h.push('<div class="bucket-list">');
-      if (!items.length) {
-        h.push('<div class="bucket-empty">해당하는 항목이 없어요.</div>');
-      }
-      items.forEach(function (d){ h.push(itemCard(d.candidate, d)); });
-      h.push('</div></section>');
-    });
-    h.push('</div>');
-
-    var unk = decisions.filter(function (d){ return d.verdict === 'UNKNOWN'; });
-    if (unk.length) {
-      h.push('<section class="section">');
-      h.push('<div class="notice unknown"><span class="ni" aria-hidden="true">?</span><div><b>판정할 수 없는 항목이 ' + unk.length + '건 있어요.</b><br>');
-      h.push('잘못된 판정 대신 "확인 필요"로 남겼어요. 원인을 알면 바로 판정할 수 있습니다.</div></div>');
-      h.push('</section>');
+    if (puzzleId) {
+      var pz = puzzleById(puzzleId);
+      h.push('<div class="note mt-16"><div class="note-t">' + esc(pz ? pz.title : '') + '으로 이어볼게요</div>');
+      h.push('<div class="note-b">' + esc(pz ? (pz.note || '') : '') + '</div>');
+      h.push('<div class="mt-12"><a class="btn btn-primary" href="#/conditions">내 조건 세 개 정하기 →</a></div>');
+      h.push('</div>');
+    } else {
+      h.push('<div class="note note-quiet mt-16"><div class="note-t">이건 매물 검색 사이트가 아닙니다</div>');
+      h.push('<div class="note-b">지금 사도 되는지, 안 된다면 무엇을 모아야 하는지부터 알려드리는 곳이에요. 아무것도 몰라도 괜찮아요 — 확인이 필요한 부분만 표시해드릴게요.</div></div>');
     }
+    h.push('</section></div>');
     return h.join('');
   }
 
-  /* ============================================================
-     상세 — 판정 근거 · 비용 · 실행 계획
-     ============================================================ */
+  /* ---------- 조건 ---------- */
+  function sameVal(a, b) {
+    if (a === null || a === undefined) return false;
+    return String(a) === String(b);
+  }
+
+  function condBlock(key, idx, p) {
+    var pr = D.COND_PRESETS[key];
+    if (!pr) return '';
+    var cur = p[pr.key];
+    var h = [];
+    h.push('<div class="cond" data-cond-block="' + key + '">');
+    h.push('<div class="cond-h"><span class="cond-idx num">' + ('0' + (idx + 1)).slice(-2) + '</span><span class="cond-label">' + esc(pr.label) + '</span></div>');
+    h.push('<p class="cond-q">' + esc(pr.q) + '</p>');
+    h.push('<p class="cond-hint">' + esc(pr.hint) + '</p>');
+    h.push('<div class="opts" role="group" aria-label="' + esc(pr.label) + '">');
+    pr.options.forEach(function (o) {
+      var on = sameVal(cur, o.v);
+      var cls = 'opt' + (o.v === null ? ' opt-unknown' : '') + (on ? ' on' : '');
+      h.push('<button type="button" class="' + cls + '" data-cond="' + key + '" data-val="' + (o.v === null ? '' : esc(o.v)) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(o.label) + '</button>');
+    });
+    h.push('</div></div>');
+    return h.join('');
+  }
+
+  function miniBtn(attr, val, label, on) {
+    return '<button type="button" class="mini' + (on ? ' on' : '') + '" data-' + attr + '="' + esc(val) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(label) + '</button>';
+  }
+
+  function advBlock(p) {
+    var h = [];
+    h.push('<div class="acc" id="accAdv">');
+    h.push('<button type="button" class="acc-h" data-acc="adv" aria-expanded="false">세부 조건 더 입력 <span class="caret">▼</span></button>');
+    h.push('<div class="acc-b">');
+    h.push('<div class="frow"><div class="frow-l">자녀 수<small>다자녀 특별공급 자격에 필요해요</small></div><div class="frow-c">');
+    ['0', '1', '2', '3'].forEach(function (v) {
+      h.push(miniBtn('adv', v, v === '3' ? '3명 이상' : v + '명', String(p.children) === v));
+    });
+    h.push('</div></div>');
+    h.push('<div class="frow"><div class="frow-l">혼인 상태<small>신혼부부 특별공급에 필요해요</small></div><div class="frow-c">');
+    ['미혼', '예비', '기혼'].forEach(function (v) {
+      h.push(miniBtn('adv', v, v, (p.maritalStatus || '미혼') === v));
+    });
+    h.push('</div></div>');
+    h.push('<div class="frow"><div class="frow-l">지금 집을 갖고 있나요<small>갖고 있으면 일반공급에는 지원할 수 없어요</small></div><div class="frow-c">');
+    h.push(miniBtn('advhome', 'false', '없음', !p.homeowner));
+    h.push(miniBtn('advhome', 'true', '있음', !!p.homeowner));
+    h.push('</div></div>');
+    h.push('<div class="frow"><div class="frow-l">월 수입<small>대출을 같이 받을 때 판단에 쓰여요</small></div><div class="frow-c">');
+    h.push('<input class="inp" id="advIncome" type="number" min="0" step="10" inputmode="numeric" placeholder="450" value="' + (p.monthlyIncome === null || p.monthlyIncome === undefined ? '' : p.monthlyIncome) + '">');
+    h.push('<span class="muted" style="font-size:12px;align-self:center">만원 / 월</span>');
+    h.push('</div></div>');
+    h.push('</div></div>');
+    return h.join('');
+  }
+
+  function conditions(p) {
+    var sel = p || D.DEFAULT_PROFILE;
+    var h = [];
+    h.push('<div class="wrap"><section class="sec" style="padding-top:18px">');
+    h.push('<p class="kicker-navy">STEP 01 · 조건 확인</p>');
+    h.push('<h1 class="cond-q" style="font-size:25px;margin-top:8px">조건 세 개만 알려주세요</h1>');
+    h.push('<p class="muted" style="margin-top:8px;font-size:13.5px;line-height:1.7">모르는 건 <b>잘 모르겠어요</b>로 골라주세요. 대신 지어내지 않고, 확인이 필요한 부분으로 남겨드릴게요.</p>');
+    h.push('<div class="sumbar-in mt-16">');
+    h.push('<span class="sumchip">상황 <b>' + esc(puzzleTitle(sel)) + '</b></span>');
+    h.push('<span class="sumchip">' + (sel.homeowner ? '집 있음' : '무주택') + '</span>');
+    h.push('</div>');
+    h.push('</section>');
+
+    h.push('<section class="sec" style="padding-top:8px">');
+    var keys = ['budget', 'sub', 'family'];
+    for (var i = 0; i < keys.length; i++) h.push(condBlock(keys[i], i, sel));
+    h.push('</section>');
+
+    h.push('<section class="sec" style="padding-top:4px">');
+    h.push(advBlock(sel));
+    h.push('</section>');
+    h.push('<p class="foot-note">입력한 값은 이 브라우저에만 저장돼요. 서버로 보내지 않습니다.</p>');
+    h.push('</div>');
+    var budgetOk = (sel.budget !== null && sel.budget !== undefined) || !!sel.budgetUnknown;
+    h.push('<div class="dock">');
+    if (!budgetOk) h.push('<div class="dock-hint">예산을 먼저 골라주세요. 모르면 \'잘 모르겠어요\'를 누르면 돼요</div>');
+    h.push('<button type="button" class="btn btn-primary btn-block" id="btnJudge"' + (budgetOk ? '' : ' disabled') + '>이 조건으로 판정하기 →</button></div>');
+    h.push('<div class="dock-pad"></div>');
+    return h.join('');
+  }
+
+  /* ---------- 결과 ---------- */
+  function bucketOf(d) {
+    if (d.verdict === 'POSSIBLE') return 1;
+    if (d.verdict === 'CONDITIONAL') return 2;
+    return 3;
+  }
+  function byUrgency(a, b) {
+    var ea = a.candidate.applyEnd || '9999';
+    var eb = b.candidate.applyEnd || '9999';
+    if (ea === eb) return 0;
+    return ea < eb ? -1 : 1;
+  }
+
+  function sumChipHtml(p) {
+    var h = [];
+    function chip(label, val, known) {
+      if (!known) return '<span class="sumchip sumchip-unknown">' + esc(label) + ' <b>확인 필요</b></span>';
+      return '<span class="sumchip">' + esc(label) + ' <b>' + esc(val) + '</b></span>';
+    }
+    h.push(chip('예산', p.budget !== null && p.budget !== undefined ? money(p.budget) : null, p.budget !== null && p.budget !== undefined));
+    h.push(chip('통장', p.subscriptionMonths !== null && p.subscriptionMonths !== undefined ? (p.subscriptionMonths + '개월') : null, p.subscriptionMonths !== null && p.subscriptionMonths !== undefined));
+    h.push(chip('가족', p.household !== null && p.household !== undefined ? (p.household + '인') : null, p.household !== null && p.household !== undefined));
+    return h.join('');
+  }
+
+  function cardHtml(d) {
+    var c = d.candidate;
+    var h = [];
+    h.push('<a class="card" href="#/item/' + c.id + '">');
+    h.push('<div class="card-top"><div><div class="card-name">' + esc(c.name) + '</div>');
+    h.push('<div class="card-meta">' + esc(c.region) + ' · 전용 ' + c.unit + '㎡ · ' + esc(c.kind) + '</div></div>');
+    h.push(stampHtml(d.verdict));
+    h.push('</div>');
+    h.push('<div class="card-price">' + money(c.price) + '<small>원</small></div>');
+    if (d.firstStep) {
+      h.push('<div class="card-step"><div class="k">' + (d.firstStep.kind === 'urgent' ? '오늘 안에' : '첫 걸음') + '</div>');
+      h.push('<div class="t">' + esc(d.firstStep.text) + '</div>');
+      h.push('<div class="s">' + esc(d.firstStep.sub) + '</div></div>');
+    }
+    h.push('<div class="card-foot">');
+    if (c.lastTradeDate) h.push('<span>최근 3개월 거래 <b>' + c.trades3m + '건</b></span>');
+    if (c.competition) h.push('<span>경쟁 <b>' + c.competition + '명</b></span>');
+    if (c.applyEnd) h.push('<span>접수 마감 <b>' + esc(E.fmtDateShort(c.applyEnd)) + '</b></span>');
+    h.push('</div>');
+    h.push('</a>');
+    return h.join('');
+  }
+
+  function colHtml(label, note, list) {
+    var h = [];
+    h.push('<div class="col"><div class="col-head">');
+    h.push('<div class="col-label">' + esc(label) + ' <span class="col-n num">' + list.length + '</span></div>');
+    h.push('<div class="col-note">' + esc(note) + '</div></div>');
+    h.push('<div class="col-body">');
+    if (!list.length) h.push('<div class="col-empty">여기 들어갈 항목이 없어요.</div>');
+    else list.forEach(function (d) { h.push(cardHtml(d)); });
+    h.push('</div></div>');
+    return h.join('');
+  }
+
+  function results(p, decisions) {
+    var poss = [], cond = [], other = [];
+    decisions.forEach(function (d) {
+      var b = bucketOf(d);
+      if (b === 1) poss.push(d); else if (b === 2) cond.push(d); else other.push(d);
+    });
+    poss.sort(byUrgency); cond.sort(byUrgency);
+    other.sort(function (a, b) {
+      var ua = a.verdict === 'UNKNOWN' ? 0 : 1;
+      var ub = b.verdict === 'UNKNOWN' ? 0 : 1;
+      if (ua !== ub) return ua - ub;
+      return byUrgency(a, b);
+    });
+
+    var h = [];
+    h.push('<div class="wrap"><section class="sec" style="padding-top:18px">');
+    h.push('<p class="kicker-navy">STEP 02 · 판정</p>');
+    var head = poss.length ? ('지금 가능한 집은 ' + poss.length + '곳이에요') : '아직 지금 가능한 집은 없어요';
+    h.push('<h1 class="cond-q" style="font-size:25px;margin-top:8px">' + esc(head) + '</h1>');
+    h.push('<div class="sumbar-in mt-12">' + sumChipHtml(p) + '</div>');
+    h.push('</section>');
+
+    h.push('<section class="sec" style="padding-top:4px">');
+    h.push('<div class="verdict-line">');
+    h.push('<span class="vl-item"><span class="vl-n num">' + poss.length + '</span><span class="vl-t">지금 가능</span></span>');
+    h.push('<span class="vl-item"><span class="vl-n num">' + cond.length + '</span><span class="vl-t">조건 맞추면 가능</span></span>');
+    h.push('<span class="vl-item"><span class="vl-n num">' + other.length + '</span><span class="vl-t">지금은 아닌 것</span></span>');
+    h.push('</div>');
+    h.push('<div class="cols">');
+    h.push(colHtml('지금 가능한 것', '지금 바로 신청할 수 있어요', poss));
+    h.push(colHtml('조건 맞추면 가능한 것', '몇 개월만 더 준비하면 돼요', cond));
+    h.push(colHtml('지금은 아닌 것', '확인이 남은 것과 기다려야 할 것', other));
+    h.push('</div>');
+    h.push('<div class="note note-quiet mt-16"><div class="note-t">판정을 어떻게 냈나요</div>');
+    h.push('<div class="note-b">각 집을 누르면 <b>내 숫자 → 적용 규칙 → 결과</b> 세 줄로 이유가 나옵니다. 규칙이 안 맞으면 그 조항도 같이 보여드려요.</div></div>');
+    h.push('</section></div>');
+    return h.join('');
+  }
+
+  /* ---------- 상세 ---------- */
+  function verdictSentence(d) {
+    if (d.verdict === 'POSSIBLE') return '지금 신청할 수 있어요. 자격 조건에서 막히는 건 없습니다.';
+    if (d.verdict === 'CONDITIONAL') return '조건을 몇 개만 맞추면 지원할 수 있어요. 몇 개월 필요한지 아래에 나와요.';
+    if (d.verdict === 'NOT_NOW') return '지금 신청하기보다 조건을 맞추거나 기다리는 게 나아요.';
+    return '값이 하나 빠져서 아직 판단을 못 했어요. 확인이 필요한 항목을 채우면 바로 판정돼요.';
+  }
+
+  function whyHtml(d) {
+    var h = [];
+    (d.checks || []).forEach(function (st) {
+      var rs = st.ruleSet ? D.RULESETS[st.ruleSet] : null;
+      var cite = rs && rs.legal_basis ? rs.legal_basis.join(' · ') : '';
+      var head = rs ? (rs.label + (st.effective ? ' · ' + st.effective + ' 시행' : '')) : '';
+      h.push('<div class="why">');
+      h.push('<div class="why-head"><span class="t">' + esc(st.label) + '</span><span class="s">' + esc(head) + '</span></div>');
+      h.push('<div class="why-row"><div class="why-k">내 조건</div><div class="why-v">' + esc(st.mine || '-') + '</div></div>');
+      h.push('<div class="why-row"><div class="why-k">적용 규칙</div><div class="why-v">' + esc(st.rule || '-') + (cite ? '<span class="cite">' + esc(cite) + '</span>' : '') + '</div></div>');
+      h.push('<div class="why-row"><div class="why-k">결과</div><div class="why-v why-v-res" data-s="' + st.status + '">' + esc(st.out || '-') + '</div></div>');
+      h.push('</div>');
+    });
+    return h.join('');
+  }
+
+  function costHtml(d) {
+    var b = d.cost;
+    if (!b) return '';
+    var h = [];
+    h.push('<div class="tbl-wrap"><table class="tbl"><tbody>');
+    (b.items || []).forEach(function (i) {
+      h.push('<tr><td>' + esc(i.label) + (i.note ? '<div class="tbl-note' + (i.conf === 'low' ? ' tbl-est' : '') + '">' + esc(i.note) + '</div>' : '') + '</td>');
+      h.push('<td class="n">' + money(i.amount) + '원</td></tr>');
+    });
+    h.push('<tr><td><b>총 비용</b><div class="tbl-note">대출 이자 포함 · 30년 기준</div></td><td class="n"><b>' + money(b.total) + '원</b></td></tr>');
+    h.push('<tr><td><b>지금 필요한 돈</b><div class="tbl-note">대출 이자를 제외한 금액</div></td><td class="n"><b>' + money(b.upfront) + '원</b></td></tr>');
+    if (b.monthly) h.push('<tr><td><b>매달 갚는 금액</b><div class="tbl-note">원리금 균등 · 연 ' + b.rate + '%</div></td><td class="n"><b>' + money(b.monthly) + '원</b></td></tr>');
+    h.push('</tbody></table></div>');
+    h.push('<p class="tbl-note mt-8">취득세·중개보수는 기준이 명확한 항목이고, 잔수리비·이사비는 추정치라 실제 금액과 차이가 날 수 있어요.</p>');
+    return h.join('');
+  }
+
+  function planHtml(d) {
+    var h = [];
+    (d.plan || []).forEach(function (s) {
+      var cls = 'plan-item';
+      if (s.kind === '주의') cls += ' plan-risk';
+      if (s.urgent) cls += ' plan-urgent';
+      h.push('<div class="' + cls + '"><div class="plan-k">' + esc(s.kind) + '</div><div>');
+      h.push('<div class="plan-t">' + esc(s.title) + '</div>');
+      h.push('<div class="plan-b">' + esc(s.text) + '</div>');
+      if (s.body) h.push('<div class="plan-d">' + esc(s.body) + '</div>');
+      h.push('</div></div>');
+    });
+    return h.join('');
+  }
+
+  function trustHtml(d) {
+    if (!d.trust) return '';
+    var t = d.trust;
+    var h = [];
+    h.push('<div class="note' + (t.level === 'BAD' ? '' : ' note-quiet') + '"><div class="note-t">' + esc(t.label) + '</div>');
+    h.push('<div class="note-b">' + esc(t.desc) + '</div></div>');
+    return h.join('');
+  }
+
   function item(id, d, p) {
     var c = d.candidate;
-    var bd = COST.buildBreakdown(c, p, {});
-    var sc = COST.scenarios(bd.loanAmount, p.monthlyIncome, bd.rate);
     var h = [];
-
-    h.push('<a class="back" href="#/">← 대시보드로</a>');
-    h.push('<div class="detail-head">');
-    h.push('<h1>' + esc(c.name) + '</h1>');
-    h.push('<div class="meta">' + stamp(d.verdict));
-    h.push(plainTag({ tone:'', text: c.kind + ' · ' + c.region + ' · ' + c.unit + '㎡' }));
-    if (c.kind === '분양') h.push(plainTag({ tone:'', text: d.supplyType }));
-    if (c.unit <= 90) h.push(plainTag({ tone:'good', text: '집 넓이 ' + Math.round(c.unit / 3.3058) + '평' }));
+    h.push('<div class="wrap"><section class="sec" style="padding-top:16px">');
+    h.push('<a class="kicker-navy" href="#/results">← 판정 목록으로</a>');
+    h.push('<div class="card-top mt-12">');
+    h.push('<div><h1 class="card-name" style="font-size:22px">' + esc(c.name) + '</h1>');
+    h.push('<div class="card-meta">' + esc(c.region) + ' · 전용 ' + c.unit + '㎡ · ' + esc(c.kind) + '</div></div>');
+    h.push(stampHtml(d.verdict, true));
     h.push('</div>');
-    h.push('</div>');
+    h.push('<div class="card-price" style="font-size:28px;margin-top:14px">' + money(c.price) + '<small>원</small></div>');
+    h.push('<p style="margin-top:6px;font-size:14px;line-height:1.7;color:var(--ink-2)">' + esc(verdictSentence(d)) + '</p>');
+    h.push('</section>');
 
-    h.push('<div class="detail-grid">');
+    h.push('<section class="sec" style="padding-top:4px">');
+    if (d.firstStep) {
+      h.push('<div class="first' + (d.firstStep.kind === 'urgent' ? ' first-urgent' : '') + '">');
+      h.push('<div class="k">' + (d.firstStep.kind === 'urgent' ? '오늘 안에' : '첫 걸음') + '</div>');
+      h.push('<div class="t">' + esc(d.firstStep.text) + '</div>');
+      h.push('<div class="s">' + esc(d.firstStep.sub) + '</div></div>');
+    }
+    h.push('</section>');
 
-    /* ---- 왼쪽 ---- */
-    h.push('<div>');
-
-    /* 판정 요약 */
-    h.push('<div class="bigverdict" data-v="' + d.verdict + '">');
-    h.push('<div class="t">' + esc(VERDICT[d.verdict].label) + '</div>');
-    h.push('<div class="d">' + esc(verdictSentence(d)) + '</div>');
-    h.push('</div>');
-
-    /* 이유 */
-    if (d.reasons.length) {
-      h.push('<div class="panel" style="margin-top:16px;">');
-      h.push('<header class="panel-head"><h2>왜 이런 판정이 나왔어요</h2><div class="sub">판정 규칙이 자동으로 붙인 설명이에요</div></header>');
-      h.push('<div class="panel-body">');
-      d.reasons.forEach(function (r) {
-        var tone = r.kind === 'bad' ? 'bad' : (r.kind === 'cond' ? 'warn' : 'info');
-        h.push('<div class="notice ' + tone + '"><span class="ni" aria-hidden="true">' + (r.kind === 'bad' ? '×' : (r.kind === 'cond' ? '!' : '·')) + '</span>');
-        h.push('<div><b>' + esc(r.text) + '</b>' + (r.detail ? '<br><span style="opacity:.8">' + esc(r.detail) + '</span>' : '') + '</div></div>');
-      });
+    h.push('<section class="sec">');
+    h.push('<div class="sec-head"><h2 class="sec-title"><span class="n">01</span>왜 이렇게 나왔어요</h2><span class="sec-note">내 조건 → 적용 규칙 → 결과</span></div>');
+    h.push(whyHtml(d));
+    if ((d.unknowns || []).length) {
+      h.push('<div class="note note-quiet mt-16"><div class="note-t">확인이 필요한 것</div><div class="note-b">');
+      h.push((d.unknowns || []).map(function (u) { return '<div>· <b>' + esc(u.key) + '</b> — ' + esc(u.why) + ' (' + esc(u.action) + ')</div>'; }).join(''));
       h.push('</div></div>');
     }
+    h.push('</section>');
 
-    /* 확인 필요 */
-    if (d.unknowns.length) {
-      h.push('<div class="panel" style="margin-top:16px;">');
-      h.push('<header class="panel-head"><h2>확인이 필요한 것</h2><div class="sub">판정 불가를 불가능으로 바꾸지 않았어요</div></header>');
-      h.push('<div class="panel-body">');
-      d.unknowns.forEach(function (u) {
-        h.push('<div class="notice unknown"><span class="ni" aria-hidden="true">?</span><div><b>' + esc(u.key) + '</b><br>' + esc(u.why) + '<br><span style="opacity:.75">→ ' + esc(u.action) + '</span></div></div>');
-      });
-      h.push('</div></div>');
-    }
+    h.push('<section class="sec">');
+    h.push('<div class="sec-head"><h2 class="sec-title"><span class="n">02</span>집값 말고, 실제로 나가는 돈</h2></div>');
+    h.push(costHtml(d));
+    h.push('</section>');
 
-    /* 비용 */
-    h.push('<div class="panel" style="margin-top:16px;">');
-    h.push('<header class="panel-head"><h2>총부담액</h2><div class="sub">집값만 보면 모자랍니다 · 단위: 만원</div></header>');
-    h.push('<div class="panel-body">');
-    h.push('<table class="costtable"><thead><tr><th>항목</th><th>금액</th></tr></thead><tbody>');
-    bd.items.forEach(function (i) {
-      h.push('<tr' + (i.conf === 'low' ? ' data-est="1"' : '') + '>');
-      h.push('<td>' + esc(i.label) + (i.note ? '<span class="sub">' + esc(i.note) + '</span>' : '') + '</td>');
-      h.push('<td class="num">' + money(i.amount) + '</td>');
-      h.push('</tr>');
+    h.push('<section class="sec">');
+    h.push('<div class="sec-head"><h2 class="sec-title"><span class="n">03</span>여기서부터 하면 돼요</h2></div>');
+    h.push('<div class="list">' + planHtml(d) + '</div>');
+    h.push('</section>');
+
+    h.push('<section class="sec">');
+    h.push('<div class="sec-head"><h2 class="sec-title"><span class="n">04</span>이 가격을 믿어도 되나요</h2></div>');
+    h.push(trustHtml(d));
+    h.push('</section>');
+
+    h.push('<p class="foot-note">예시 데이터 기반 프로토타입입니다. 실제 공고와 다를 수 있어요.</p>');
+    h.push('</div>');
+    return h.join('');
+  }
+
+  /* ---------- 실행 계획 ---------- */
+  function plan(decisions, checked) {
+    var act = decisions.filter(function (d) { return d.firstStep && d.firstStep.kind !== 'wait'; });
+    act.sort(function (a, b) {
+      var oa = a.firstStep.kind === 'urgent' ? 0 : 1;
+      var ob = b.firstStep.kind === 'urgent' ? 0 : 1;
+      if (oa !== ob) return oa - ob;
+      return byUrgency(a, b);
     });
-    h.push('<tr><td>초기 비용 합계<span class="sub">이자 제외</span></td><td class="num">' + money(bd.upfront) + '</td></tr>');
-    h.push('</tbody>');
-    h.push('<tfoot><tr><td>총부담액<span class="sub">30년 만까지 이자 포함</span></td><td class="num">' + money(bd.total) + '</td></tr></tfoot>');
-    h.push('</table>');
+    var done = act.filter(function (d) { return checked[d.candidate.id]; }).length;
+    var pct = act.length ? Math.round(done / act.length * 100) : 0;
+    var h = [];
+    h.push('<div class="wrap"><section class="sec" style="padding-top:18px">');
+    h.push('<p class="kicker-navy">STEP 03 · 첫 걸음</p>');
+    h.push('<h1 class="cond-q" style="font-size:25px;margin-top:8px">' + (act.length ? (act.length + '가지 첫 걸음이 있어요') : '지금은 할 첫 걸음이 없어요') + '</h1>');
+    h.push('<p class="muted" style="margin-top:8px;font-size:13.5px">' + done + '개 / ' + act.length + '개 완료</p>');
+    h.push('<div class="pbar"><i style="width:' + pct + '%"></i></div>');
+    h.push('</section>');
+    h.push('<section class="sec" style="padding-top:8px">');
+    h.push('<div class="list">');
+    act.forEach(function (d) {
+      var on = !!checked[d.candidate.id];
+      h.push('<div class="list-row"><button type="button" class="plan-cb' + (on ? ' on' : '') + '" data-check="' + d.candidate.id + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(d.firstStep.text) + ' 완료로 표시">✓</button>');
+      h.push('<div><div class="list-t">' + esc(d.firstStep.text) + '</div>');
+      h.push('<div class="list-b">' + esc(d.candidate.name) + ' · ' + esc(d.firstStep.sub) + '</div>');
+      h.push('<div class="mt-8"><a class="kicker-navy" href="#/item/' + d.candidate.id + '">자세히 보기 →</a></div>');
+      h.push('</div></div>');
+    });
+    h.push('</div>');
+    h.push('<p class="foot-note">체크는 이 브라우저에만 저장돼요.</p>');
+    h.push('</section></div>');
+    return h.join('');
+  }
 
-    if (p.budget && bd.upfront > p.budget) {
-      h.push('<div class="notice bad" style="margin-top:14px;"><span class="ni" aria-hidden="true">×</span><div>초기 비용이 예산 <b>' + money(p.budget) + '</b>을 <b>' + money(bd.upfront - p.budget) + '</b> 넘습니다. 지금 사면 예산이 모자라요.</div></div>');
-    }
-
-    if (sc.length) {
-      h.push('<h3 style="margin-top:20px;font-size:14px;">금리가 오르면 어떻게 달라지나요</h3>');
-      h.push('<table class="costtable"><thead><tr><th>상황</th><th>월 상환액</th><th>월 수입 대비</th></tr></thead><tbody>');
-      sc.forEach(function (s) {
-        h.push('<tr' + (s.pass === false ? ' data-hi="1"' : '') + '>');
-        h.push('<td>' + esc(s.label) + '</td>');
-        h.push('<td class="num">' + money(s.monthly) + '</td>');
-        h.push('<td class="num">' + (s.dsr === null ? '확인 필요' : s.dsr + '%') + (s.pass === false ? '<span class="sub">기준 ' + D.TAX.dsrLimit + '% 초과</span>' : '') + '</td>');
-        h.push('</tr>');
-      });
-      h.push('</tbody></table>');
-      h.push('<p style="font-size:12.5px;color:var(--ink-3);margin-top:8px;">기준은 월 상환액이 월 수입의 ' + D.TAX.dsrLimit + '%를 넘지 않는다는 것입니다. 금리 2%p 상승에도 기준을 넘으면 대출 조정을 먼저 검토하세요.</p>');
-    }
-    h.push('</div></div>');
-
-    /* 근거 */
-    h.push('<div class="panel" style="margin-top:16px;">');
-    h.push('<header class="panel-head"><h2>근거</h2><div class="sub">출처 · 산식 · 기준일</div></header>');
-    h.push('<div class="panel-body">');
-    h.push('<dl class="kv">');
-    h.push('<dt>판정 시점</dt><dd>2026-12-07 08:00 (KST)</dd>');
-    h.push('<dt>데이터 기준일</dt><dd>2026-12-07</dd>');
-    if (d.ruleSet) {
-      h.push('<dt>룰 세트</dt><dd class="mono">' + esc(d.ruleSet.id) + ' v' + esc(d.ruleSet.effective_from) + '</dd>');
-      h.push('<dt>시행일</dt><dd>' + esc(d.ruleSet.effective_from) + ' ~ 현재</dd>');
-      h.push('<dt>근거 조문</dt><dd>' + esc(d.ruleSet.legal_basis.join(' · ')) + '</dd>');
-      h.push('<dt>판정 불가 처리</dt><dd class="mono">on_unknown: ' + esc(d.ruleSet.effect.on_unknown) + '</dd>');
-    }
-    h.push('<dt>신뢰 게이트</dt><dd>' + esc(d.trust.label) + ' (최근 거래 ' + d.trust.monthsAgo + '개월 전)</dd>');
-    h.push('</dl>');
-    if (d.checks.length) {
-      h.push('<details class="evi" style="margin-top:12px;"><summary>자격 항목별 판정 내역 보기</summary><div class="evi-body">');
-      d.checks.forEach(function (st) {
-        var tone = st.status === 'PASS' ? 'good' : (st.status === 'FAIL' ? 'bad' : (st.status === 'COND' ? 'warn' : ''));
-        var map = { PASS:'충족', COND:'조건부', FAIL:'미충족', UNKNOWN:'확인 필요' };
-        h.push('<div class="ev-row"><div class="ev-k">' + esc(st.label) + '</div><div class="ev-v">');
-        h.push('<span class="stamp-plain ' + tone + '">' + map[st.status] + '</span> ' + esc(st.detail));
-        if (st.explain) h.push('<span class="sub" style="display:block;color:var(--ink-4);font-size:12px;margin-top:3px;">' + esc(st.explain) + '</span>');
+  /* ---------- 알림 ---------- */
+  function alerts(decisions, state) {
+    var items = decisions.filter(function (d) { return d.candidate.applyEnd || d.candidate.nextAnnounce; });
+    items.sort(function (a, b) { return byUrgency(a, b); });
+    var h = [];
+    h.push('<div class="wrap"><section class="sec" style="padding-top:18px">');
+    h.push('<p class="kicker-navy">알림</p>');
+    h.push('<h1 class="cond-q" style="font-size:25px;margin-top:8px">' + (items.length ? ('놓치면 아쉬운 것 ' + items.length + '건') : '지금은 놓칠 게 없어요') + '</h1>');
+    h.push('<p class="muted" style="margin-top:8px;font-size:13.5px">접수 마감과 다음 공고 시점만 모아뒀어요.</p>');
+    h.push('</section>');
+    h.push('<section class="sec" style="padding-top:8px">');
+    if (!items.length) {
+      h.push('<div class="empty"><div class="empty-t">알림할 일이 없어요</div><div class="empty-b">접수 기한이 잡힌 집이 생기면 여기에 모아드릴게요.</div></div>');
+    } else {
+      h.push('<div class="list">');
+      items.forEach(function (d) {
+        var c = d.candidate;
+        var h2 = E.hoursLeft(c.applyEnd, D.PROTO_NOW);
+        var urgent = c.applyEnd && h2 > 0 && h2 <= 24;
+        h.push('<div class="list-row">');
+        h.push('<div class="list-k"' + (urgent ? ' style="color:var(--red)"' : '') + '>' + (c.applyEnd ? '마감' : '다음') + '</div>');
+        h.push('<div style="flex:1;min-width:0"><div class="list-t">' + esc(c.name) + '</div>');
+        if (c.applyEnd) {
+          h.push('<div class="list-b">접수 ' + esc(E.fmtDateShort(c.applyStart)) + ' ~ ' + esc(E.fmtDateShort(c.applyEnd)) + (urgent ? (' · ' + Math.round(h2) + '시간 남음') : '') + '</div>');
+        } else {
+          h.push('<div class="list-b">다음 공고는 ' + esc(E.fmtDate(c.nextAnnounce)) + ' 예정</div>');
+        }
+        h.push('<div class="mt-8"><a class="kicker-navy" href="#/item/' + c.id + '">' + esc(c.region) + ' · ' + money(c.price) + '원 →</a></div>');
         h.push('</div></div>');
       });
-      h.push('</div></details>');
+      h.push('</div>');
     }
-    h.push('<details class="evi"><summary>판정 입력·출력 전체 기록 (감사 로그)</summary><div class="evi-body"><pre class="logbox" style="max-height:260px;">' + esc(JSON.stringify({
-      decision_id: 'dec_' + c.id + '_20261207',
-      ts: '2026-12-07T08:00:00+09:00',
-      rule_set_id: d.ruleSet ? d.ruleSet.id : null,
-      rule_set_version: d.ruleSet ? d.ruleSet.effective_from : null,
-      input: { 목표: p.goal, 예산: p.budget, 통근: p.commute, 통장개월: p.subscriptionMonths, 월소득: p.monthlyIncome, 순자산: p.netAssets, 세대구성원: p.household, 자녀: p.children, 무주택: p.homeowner },
-      result: { verdict: d.verdict, reasons: d.reasons.map(function (x) { return x.text; }), unknowns: d.unknowns.map(function (x) { return x.key; }) },
-      legal_basis_links: d.ruleSet ? d.ruleSet.legal_basis : [],
-      disclaimer: '프로토타입 예시 데이터'
-    }, null, 2)) + '</pre></div></details>');
-    h.push('</div></div>');
-
-    h.push('</div>');
-
-    /* ---- 오른쪽 ---- */
-    h.push('<div>');
-
-    /* 첫 걸음 */
-    h.push('<div class="panel">');
-    h.push('<header class="panel-head"><h2>첫 걸음</h2><div class="sub">30초 안에 끝나는 행동 하나로 시작해요</div></header>');
-    h.push('<div class="panel-body">');
-    h.push('<div class="notice ' + (d.firstStep.kind === 'urgent' ? 'bad' : (d.firstStep.kind === 'wait' ? 'warn' : 'info')) + '">');
-    h.push('<span class="ni" aria-hidden="true">→</span><div><b>' + esc(d.firstStep.text) + '</b><br>' + esc(d.firstStep.sub) + '</div></div>');
-    h.push('</div></div>');
-
-    /* 실행 계획 */
-    h.push('<div class="panel" style="margin-top:16px;">');
-    h.push('<header class="panel-head"><h2>실행 계획</h2><div class="sub">' + d.plan.length + '단계</div></header>');
-    h.push('<div class="panel-body" style="padding-top:6px;padding-bottom:10px;">');
-    d.plan.forEach(function (st, i) {
-      h.push('<div class="step" data-k="' + esc(st.kind) + '">');
-      h.push('<div class="step-n">' + (i + 1) + '</div>');
-      h.push('<div><div class="step-k">' + esc(st.kind) + '</div>');
-      h.push('<div class="step-t">' + esc(st.text) + '</div>');
-      h.push('<div class="step-d">' + esc(st.body) + '</div>');
-      if (st.date) {
-        var urgent = st.urgent;
-        h.push('<span class="step-date' + (urgent ? ' urgent' : '') + '">기한 ' + E.fmtDateShort(st.date) + '</span>');
-      }
-      h.push('</div></div>');
-    });
-    h.push('</div></div>');
-
-    /* 신뢰 게이트 */
-    h.push('<div class="panel" style="margin-top:16px;">');
-    h.push('<header class="panel-head"><h2>신뢰 게이트</h2><div class="sub">이 매물이 지금도 거래 가능한지</div></header>');
-    h.push('<div class="panel-body">');
-    h.push('<div class="trust" data-t="' + d.trust.level + '">');
-    h.push('<span class="ti" aria-hidden="true">' + (d.trust.level === 'GOOD' ? '✓' : (d.trust.level === 'STALE' ? '!' : '×')) + '</span>');
-    h.push('<div><div class="tt">' + esc(d.trust.label) + '</div><div class="td">' + esc(d.trust.desc) + '</div></div>');
-    h.push('</div>');
-    h.push('<p style="font-size:12.5px;color:var(--ink-3);margin-top:10px;">서울 상위 10대단지의 전세 매물 중 실제 거래된 것은 3.6%뿐입니다. 매물 수를 그대로 믿으면 존재하지 않는 재고를 보게 돼요.</p>');
-    h.push('</div></div>');
-
-    /* 딥링크 위임 */
-    h.push('<div class="panel" style="margin-top:16px;">');
-    h.push('<header class="panel-head"><h2>직접 신청하러 가기</h2><div class="sub">JihaMatch는 신청하지 않습니다</div></header>');
-    h.push('<div class="panel-body">');
-    h.push('<div class="delegate"><div><div class="dl">' + (c.kind === '분양' ? '공고 전문 보기' : '중개사에게 연락하기') + '</div>');
-    h.push('<div class="ds">' + (c.kind === '분양' ? '공급처(시·군·구청) 공고 페이지로 이동합니다' : '직접 중개사에게 연락합니다') + '</div></div>');
-    h.push('<button class="btn btn-sm" type="button" data-delegate="' + esc(c.id) + '">열기 ↗</button></div>');
-    h.push('<p style="font-size:12px;color:var(--ink-3);margin-top:10px;">수수료를 받는 대가 중개하거나 순서를 바꾸지 않습니다. 추천 순위 자체를 파는 서비스도 아니에요.</p>');
-    h.push('</div></div>');
-
-    h.push('</div>');
-    h.push('</div>');
+    h.push('</section></div>');
     return h.join('');
   }
 
-  function verdictSentence(d) {
-    var c = d.candidate;
-    if (d.verdict === 'POSSIBLE') {
-      return c.kind === '분양'
-        ? '지금 신청할 수 있어요. 총비용 ' + money(COST.buildBreakdown(c, global.JM.state.profile, {}).upfront) + '을 확인한 뒤 움직이세요.'
-        : '지금 계약할 수 있어요. 비용과 조건을 확인한 뒤 중개사에게 연락하세요.';
-    }
-    if (d.verdict === 'CONDITIONAL') {
-      var r = d.reasons.filter(function (x){ return x.kind === 'cond'; })[0];
-      return (r ? r.text + '. ' : '') + '첫 걸음부터 시작하면 지금 준비할 수 있어요.';
-    }
-    if (d.verdict === 'NOT_NOW') {
-      var b = d.reasons.filter(function (x){ return x.kind === 'bad'; })[0];
-      return (b ? b.text + ' ' : '') + (c.nextAnnounce ? '다음 공고는 ' + E.fmtDate(c.nextAnnounce) + ' 예정이에요.' : '지금은 동작하지 않는 편이 나아요.');
-    }
-    return '지금 판단하기 어렵습니다. 모르는 값을 "안 된다"고 하지 않고 확인 필요로 남겼어요.';
-  }
-
-  /* ============================================================
-     실행 계획 — 전체 첫 걸음 + 체크리스트
-     ============================================================ */
-  function plan(decisions, checked) {
-    var h = [];
-    var actionable = decisions.filter(function (d){ return d.firstStep && d.firstStep.kind !== 'wait'; });
-    var done = actionable.filter(function (d){ return checked[d.candidate.id]; }).length;
-    var pct = actionable.length ? Math.round(done / actionable.length * 100) : 0;
-
-    h.push('<div class="page-head"><h1>실행 계획</h1>');
-    h.push('<div class="sub">할 일을 크게부터가 아니라, 지금 가능한 것부터 나눴어요</div></div>');
-
-    h.push('<div class="panel">');
-    h.push('<div class="progress">');
-    h.push('<div class="ring"><svg width="52" height="52" viewBox="0 0 52 52">');
-    h.push('<circle cx="26" cy="26" r="22" fill="none" stroke="#E6E2DA" stroke-width="6"/>');
-    h.push('<circle cx="26" cy="26" r="22" fill="none" stroke="#0B6E5F" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + (138 * pct / 100).toFixed(1) + ' 138"/>');
-    h.push('</svg><div class="rc num">' + pct + '%</div></div>');
-    h.push('<div><div class="pt">' + done + '개 / ' + actionable.length + '개 완료</div>');
-    h.push('<div class="pd">' + (pct === 100 ? '첫 걸음을 모두 마쳤어요. 다음 공고 알림을 켜두세요.' : '체크하면 다음 걸음이 바로 나옵니다.') + '</div></div>');
-    h.push('</div>');
-
-    h.push('<div class="panel-body" style="padding-top:6px;">');
-    actionable.forEach(function (d) {
-      var c = d.candidate;
-      var on = !!checked[c.id];
-      h.push('<label class="check' + (on ? ' on' : '') + '" data-check="' + esc(c.id) + '">');
-      h.push('<input type="checkbox"' + (on ? ' checked' : '') + '>');
-      h.push('<span class="box" aria-hidden="true">✓</span>');
-      h.push('<span><span class="ct">' + esc(d.firstStep.text) + '</span>');
-      h.push('<span class="cd">' + esc(c.name) + ' · ' + esc(d.firstStep.sub) + '</span>');
-      h.push('</span></label>');
-    });
-    h.push('</div></div>');
-
-    h.push('<div class="panel" style="margin-top:16px;">');
-    h.push('<header class="panel-head"><h2>지금 하지 않아도 되는 것</h2><div class="sub">기다리는 게 정답인 경우</div></header>');
-    h.push('<div class="panel-body">');
-    var waits = decisions.filter(function (d){ return d.firstStep.kind === 'wait'; });
-    if (!waits.length) h.push('<div class="bucket-empty">지금은 기다릴 항목이 없어요.</div>');
-    waits.forEach(function (d) {
-      h.push('<div class="notice warn"><span class="ni" aria-hidden="true">◷</span><div><b>' + esc(d.candidate.name) + '</b><br>' + esc(d.firstStep.sub) + '</div></div>');
-    });
-    h.push('</div></div>');
-    return h.join('');
-  }
-
-  /* ============================================================
-     알림 — 행동을 부르는 것만
-     ============================================================ */
-  function alerts(decisions, state) {
-    var h = [];
-    var list = [];
-
-    decisions.forEach(function (d) {
-      var c = d.candidate;
-      if (c.applyEnd) {
-        var hLeft = E.hoursLeft(c.applyEnd, D.PROTO_NOW);
-        if (hLeft > 0 && hLeft <= 24) {
-          list.push({ pri:1, icon:'⏰', t:'오늘 마감이 ' + Math.round(hLeft) + '시간 남았어요',
-            d:c.name + ' · ' + c.kind + ' (' + d.supplyType + ')',
-            a:d.verdict === 'POSSIBLE' ? '지금 신청하면 됩니다 (자격 충족)' : '지금 신청할 조건은 ' + (d.verdict === 'CONDITIONAL' ? '조금 더 준비해야 해요' : '충족되지 않아요'),
-            item:c.id });
-        } else if (hLeft > 24 && hLeft <= 24 * 30) {
-          list.push({ pri:2, icon:'📋', t:'접수까지 ' + Math.round(hLeft / 24) + '일 남았어요',
-            d:c.name + ' · ' + c.kind, a:'첫 걸음을 시작해 두세요', item:c.id });
-        }
-      }
-      if (d.firstStep && d.firstStep.kind === 'prepare' && d.verdict === 'CONDITIONAL') {
-        list.push({ pri:2, icon:'📋', t:'첫 걸음이 1개 생겼어요', d:c.name, a:d.firstStep.text, item:c.id });
-      }
-    });
-
-    list.sort(function (a, b){ return a.pri - b.pri; });
-
-    h.push('<div class="page-head"><h1>알림</h1>');
-    h.push('<div class="sub">"새 매물"은 알리지 않습니다. 행동이 있을 때만 보내요</div></div>');
-
-    h.push('<div class="notice info"><span class="ni" aria-hidden="true">◷</span><div><b>월요일 오전 8시에 주 1회 요약을 보냅니다.</b><br>');
-    h.push('긴급한 마감만 즉시 보내고, 주말에는 발송하지 않습니다. 2주 동안 응답이 없으면 "조건이 바뀌셨나요?" 한 번만 물어요.</div></div>');
-
-    h.push('<div class="panel" style="margin-top:16px;">');
-    if (!list.length) {
-      h.push('<div class="empty-state"><div class="ei" aria-hidden="true">◔</div><p>지금은 보낼 알림이 없어요.</p></div>');
-    }
-    list.forEach(function (a) {
-      h.push('<div class="alert-row' + (a.pri === 1 ? ' urgent' : '') + '">');
-      h.push('<div class="alert-ic" aria-hidden="true">' + a.icon + '</div>');
-      h.push('<div><div class="alert-t">' + esc(a.t) + '</div>');
-      h.push('<div class="alert-d">' + esc(a.d) + '<br>' + esc(a.a) + '</div>');
-      h.push('<div class="alert-acts"><a class="btn btn-sm" href="#/item/' + esc(a.item) + '">자세히 보기</a>');
-      h.push('<button class="btn btn-ghost btn-sm" type="button" data-dismiss="' + esc(a.item) + '">이번엔 넘기기</button></div>');
-      h.push('</div></div>');
-    });
-    h.push('</div>');
-    return h.join('');
-  }
-
-  /* ============================================================
-     기록 — 조건 변경 이력 · 실행 기록
-     ============================================================ */
+  /* ---------- 기록 ---------- */
   function history(state) {
     var h = [];
-    h.push('<div class="page-head"><h1>기록</h1>');
-    h.push('<div class="sub">조건을 바꾼 시점과 낸 첫 걸음을 남겨요</div></div>');
-
-    h.push('<div class="panel">');
-    h.push('<header class="panel-head"><h2>실행 기록</h2><div class="sub">' + Object.keys(state.checked).filter(function (k){ return state.checked[k]; }).length + '건 완료</div></header>');
-    h.push('<div class="panel-body" style="padding-top:6px;">');
-    var doneKeys = Object.keys(state.checked).filter(function (k){ return state.checked[k]; });
-    if (!doneKeys.length) h.push('<div class="bucket-empty">아직 완료한 첫 걸음이 없어요.</div>');
-    doneKeys.forEach(function (k) {
-      var d = state.decisions.filter(function (x){ return x.candidate.id === k; })[0];
-      if (!d) return;
-      h.push('<div class="hist-row"><div class="hist-t">' + esc(E.fmtDateShort(D.PROTO_NOW)) + '</div>');
-      h.push('<div class="hist-v"><b>' + esc(d.candidate.name) + '</b><br>' + esc(d.firstStep.text) + '</div>');
-      h.push('<div><span class="stamp-plain good">완료</span></div></div>');
-    });
-    h.push('</div></div>');
-
-    h.push('<div class="panel" style="margin-top:16px;">');
-    h.push('<header class="panel-head"><h2>조건 변경 이력</h2><div class="sub">' + state.history.length + '건</div></header>');
-    h.push('<div class="panel-body" style="padding-top:6px;">');
-    if (!state.history.length) h.push('<div class="bucket-empty">아직 바꾼 조건이 없어요.</div>');
-    state.history.forEach(function (row) {
-      h.push('<div class="hist-row"><div class="hist-t">' + esc(row.time) + '</div>');
-      h.push('<div class="hist-v">' + esc(row.label) + '</div>');
-      h.push('<div><span class="stamp-plain">' + esc(row.from) + ' → ' + esc(row.to) + '</span></div></div>');
-    });
-    h.push('</div></div>');
+    h.push('<div class="wrap"><section class="sec" style="padding-top:18px">');
+    h.push('<p class="kicker-navy">기록</p>');
+    h.push('<h1 class="cond-q" style="font-size:25px;margin-top:8px">' + ((state.history || []).length ? '조건 바꾼 history' : '아직 바뀐 조건이 없어요') + '</h1>');
+    h.push('<p class="muted" style="margin-top:8px;font-size:13.5px">조건에 바꾸면 판정이 어떻게 달라졌는지 남겨둬요.</p>');
+    h.push('</section>');
+    h.push('<section class="sec" style="padding-top:8px">');
+    if (!(state.history || []).length) {
+      h.push('<div class="empty"><div class="empty-t">조건에 한 번 바꿔보세요</div><div class="empty-b">예산을 바꾸거나 통장 기간을 늘리면 판정이 바로 달라져요.</div><a class="btn btn-outline btn-sm" href="#/conditions">조건 고치러 가기</a></div>');
+    } else {
+      h.push('<div class="list">');
+      (state.history || []).forEach(function (it) {
+        h.push('<div class="list-row"><div class="list-k num">' + esc(it.time || '') + '</div><div><div class="list-t">' + esc(it.label || '') + '</div><div class="list-b">' + esc(it.from || '') + ' → <b>' + esc(it.to || '') + '</b></div></div></div>');
+      });
+      h.push('</div>');
+    }
+    h.push('</section></div>');
     return h.join('');
   }
 
-  /* ============================================================
-     감사 로그
-     ============================================================ */
+  /* ---------- 감사 로그 ---------- */
   function audit(log) {
     var h = [];
-    h.push('<div class="page-head"><h1>판정 감사 로그</h1>');
-    h.push('<div class="sub">모든 판정 입력과 출력이 그대로 남습니다 · 같은 입력 → 같은 출력</div></div>');
-    h.push('<div class="notice info"><span class="ni" aria-hidden="true">i</span><div>판정 결과가 나중에 법이 바뀌어도, 왜 그때 그렇게 나왔는지 재현돼야 합니다. 이 로그가 그 근거예요.</div></div>');
-    h.push('<div class="panel" style="margin-top:16px;">');
-    h.push('<div class="panel-body" style="padding-top:6px;">');
-    if (!log.length) {
-      h.push('<div class="bucket-empty">아직 판정 기록이 없어요. 대시보드를 한 번 열어보세요.</div>');
+    h.push('<div class="wrap"><section class="sec" style="padding-top:18px">');
+    h.push('<p class="kicker-navy">개발자용</p>');
+    h.push('<h1 class="cond-q" style="font-size:25px;margin-top:8px">판정 감사 로그</h1>');
+    h.push('<p class="muted" style="margin-top:8px;font-size:13.5px">사람이 보는 화면이 아니라, 판정을 만든 기록이에요. 입력값 → 규칙 → 결과를 그대로 남깁니다.</p>');
+    h.push('</section>');
+    h.push('<section class="sec" style="padding-top:8px">');
+    if (!(log || []).length) {
+      h.push('<div class="empty"><div class="empty-t">기록이 없어요</div><div class="empty-b">판정을 한 번 돌리면 여기에 쌓여요.</div></div>');
+    } else {
+      h.push('<div class="tbl-wrap"><table class="tbl"><thead><tr><th>시각</th><th>판정 ID</th><th>종류</th><th>내용</th></tr></thead><tbody>');
+      (log || []).slice().reverse().forEach(function (e) {
+        var t = e.ts ? e.ts.replace('T', ' ').slice(0, 16) : '';
+        h.push('<tr><td class="n num">' + esc(t) + '</td><td class="num">' + esc(e.decision_id || '') + '</td><td>' + esc(e.kind || '') + '</td><td><div class="tbl-note">' + esc(JSON.stringify(e.payload).slice(0, 220)) + '</div></td></tr>');
+      });
+      h.push('</tbody></table></div>');
     }
-    log.slice().reverse().forEach(function (e) {
-      h.push('<div class="hist-row"><div class="hist-t mono">' + esc(e.ts.slice(0, 19).replace('T', ' ')) + '</div>');
-      h.push('<div class="hist-v"><b>' + esc(e.kind) + '</b><br><span class="mono" style="font-size:12px;color:var(--ink-3)">' + esc(e.payload && e.payload.candidate ? e.payload.candidate : '') + '</span></div>');
-      h.push('<div><span class="stamp-plain ' + (e.payload && e.payload.verdict ? (e.payload.verdict === 'POSSIBLE' ? 'good' : (e.payload.verdict === 'UNKNOWN' ? '' : 'bad')) : '') + '">' + esc(e.payload && e.payload.verdict ? e.payload.verdict : e.decision_id) + '</span></div></div>');
-    });
-    h.push('</div></div>');
-    h.push('<div class="panel" style="margin-top:16px;"><header class="panel-head"><h2>원본 JSON</h2></header><div class="panel-body"><pre class="logbox">' + esc(JSON.stringify(log.slice(-3), null, 2)) + '</pre></div></div>');
+    h.push('</section></div>');
     return h.join('');
   }
-
-  /* ============================================================
-     내 조건 시트
-     ============================================================ */
-  function profileSheet(p, need) {
-    var h = [];
-    h.push('<div class="field"><label>목표 문장</label><input type="text" id="pfGoal" value="' + esc(p.goal) + '"></div>');
-    h.push('<div class="field"><label>어디로 옮기고 싶으세요</label><input type="text" id="pfTo" value="' + esc(p.to || '') + '"><div class="fh">시·군·구 이름</div></div>');
-    h.push('<div class="field"><label>직장까지 통근 시간</label><input type="number" id="pfCommute" value="' + (p.commute || 40) + '"><div class="fh">분</div></div>');
-    h.push('<div class="field"><label>예산</label><input type="number" id="pfBudgetEok" value="' + (p.budget / 10000) + '" step="0.1"><div class="fh">억 단위 · 예: 7</div></div>');
-    h.push('<div class="field"><label>무엇을 하시려고 하세요</label><div class="seg" id="pfIntent">');
-    ['매매','전세','월세'].forEach(function (v) {
-      h.push('<button type="button" data-v="' + v + '" class="' + (p.intent === v ? 'on' : '') + '">' + v + '</button>');
-    });
-    h.push('</div></div>');
-    h.push('<div class="field"><label>세대구성원</label><input type="number" id="pfHousehold" value="' + (p.household || 1) + '" min="1"><div class="fh">성인 포함 인원</div></div>');
-    h.push('<div class="field"><label>자녀</label><input type="number" id="pfChildren" value="' + (p.children || 0) + '" min="0"><div class="fh">만 6세 미만 기준</div></div>');
-    h.push('<div class="field"><label>청약통장 가입기간</label><input type="number" id="pfSubMonths" value="' + (p.subscriptionMonths || 0) + '" min="0"><div class="fh">개월 · 전용 통장 기준</div></div>');
-    h.push('<div class="field"><label>월 소득</label><input type="number" id="pfIncome" value="' + (p.monthlyIncome || 0) + '" step="10"><div class="fh">만원 · 세대구성원 합산 기준이면 그렇게 적어주세요</div></div>');
-    h.push('<div class="field"><label>순자산</label><input type="number" id="pfNetAssets" value="' + (p.netAssets || 0) + '" step="100"><div class="fh">만원 · 부동산·차 빼고 통장·예적금 합계</div></div>');
-    h.push('<div class="field"><label>혼인 상태</label><div class="seg" id="pfMarital">');
-    ['미혼','예비','기혼'].forEach(function (v) {
-      h.push('<button type="button" data-v="' + v + '" class="' + (p.maritalStatus === v ? 'on' : '') + '">' + v + '</button>');
-    });
-    h.push('</div></div>');
-    h.push('<div class="field"><label>집 소유 여부</label><div class="seg" id="pfHomeowner">');
-    h.push('<button type="button" data-v="false" class="' + (!p.homeowner ? 'on' : '') + '">무주택</button>');
-    h.push('<button type="button" data-v="true" class="' + (p.homeowner ? 'on' : '') + '">보유 중</button>');
-    h.push('</div></div>');
-    h.push('<div class="field"><label>거주 시작 시점</label><input type="number" id="pfMonths" value="' + (p.months || 6) + '" min="1"><div class="fh">개월 이내 입주 희망</div></div>');
-    h.push('<div class="notice warn"><span class="ni" aria-hidden="true">!</span><div>입력한 재무 정보는 이 브라우저 안에서만 계산에 쓰이고, 밖으로 나가지 않습니다. 실제 서비스에서도 외부 LLM으로 재무 정보를 전송하지 않습니다.</div></div>');
-    return h.join('');
-  }
-
 
   global.JM.views = {
     home: home,
-    confirm: confirm,
-    dashboard: dashboard,
+    conditions: conditions,
+    results: results,
     item: item,
     plan: plan,
     alerts: alerts,
     history: history,
     audit: audit,
-    profileSheet: profileSheet,
     verdictSentence: verdictSentence,
     bucketOf: bucketOf,
-    itemCard: itemCard,
     VERDICT: VERDICT,
     esc: esc,
     money: money,
-    stamp: stamp
+    stamp: stampHtml,
+    puzzleById: puzzleById,
+    sumChipHtml: sumChipHtml,
+    groupDigits: groupDigits
   };
 })(window);

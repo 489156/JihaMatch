@@ -265,16 +265,14 @@
       effective_to: null,
       legal_basis: ['주택공급에 관한 규칙 제9조', '주택공급에 관한 규칙 제10조'],
       checks: [
-        { key:'homeowner', label:'집을 더 소유하지 않아야 해요', type:'bool', expect:false, required:true },
+        { key:'homeowner', label:'집을 더 소유하지 않아야 해요', type:'bool', expect:false, required:true,
+          explain:'내 이름으로 집이 하나라도 있으면 이 공급 유형에는 지원할 수 없어요.' },
         { key:'subscription_period', label:'청약통장 가입기간', type:'months', required:true, min:24, unit:'개월',
           explain:'수도권 일반공급은 전용 통장을 24개월 이상 모아야 신청할 수 있어요.' },
-        { key:'income', label:'소득 기준', type:'income', threshold:{1:8000,2:12000,3:14000,4:16000}, unit:'만원/년',
-          explain:'무상위주택 요건과 세대구성원 수에 따른 기준 소득 상한입니다.' },
-        { key:'net_assets', label:'순자산 기준', type:'netassets', threshold:{1:36000,2:48000,3:52000,4:55000}, unit:'만원',
-          explain:'자동차·부동산을 뺀 순자산이 기준 이하여야 해요.' },
-        { key:'exclusive_area', label:'공급 평형', type:'area', required:true }
+        { key:'exclusive_area', label:'공급 평형', type:'area', required:true,
+          explain:'이 단지는 전용 84㎡ 이하만 공급합니다. 더 넓은 평형은 나오지 않아요.' }
       ],
-      effect: { eligible_when_all:['homeowner','subscription_period','income','net_assets'], on_unknown:'manual_review' }
+      effect: { eligible_when_all:['homeowner','subscription_period'], on_unknown:'manual_review' }
     },
     '신혼부부특별공급': {
       id: 'chat_apt_newlywed',
@@ -362,21 +360,82 @@
   /* ------------------------------------------------------------
      예시 프로필 — 60초 입력의 추정 결과
      ------------------------------------------------------------ */
+
+  /* ------------------------------------------------------------
+     상황 6가지 — 진입 화면의 카드 (직방의 대분류 선택 모델)
+     ------------------------------------------------------------ */
+  var PUZZLES = [
+    { id:'S1', icon:'home', title:'첫 집 사기', sub:'처음이라 어디서부터 해야 할지 모르겠어요',
+      profile:{ intent:'매매', homeowner:false },
+      match:{ kinds:['매매','분양'], supply:['일반공급','매매'] },
+      note:'공급(청약)이랑 직접 사는 집 둘 다 볼게요.' },
+    { id:'S2', icon:'swap', title:'갈아타기', sub:'지금 집을 팔고 다른 집으로 옮길까 해요',
+      profile:{ intent:'매매', homeowner:true },
+      match:{ kinds:['매매'] },
+      note:'내 집을 팔 때 붙는 비용이 먼저예요.' },
+    { id:'SAFE', icon:'shield', title:'사기 피하기', sub:'요즘 housing 사기 소식이 걱정돼요',
+      profile:{ intent:'매매', homeowner:false },
+      match:{ kinds:['매매'] },
+      focus:'trust',
+      note:'실거래로 확인된 집만 먼저 보여드려요.' }
+  ];
+
+  /* ------------------------------------------------------------
+     조건 프리셋 — 3가지만 알면 판정할 수 있어요
+     '잘 모르겠어요'는 추정이 아니라 UNKNOWN으로 남깁니다
+     ------------------------------------------------------------ */
+  var COND_PRESETS = {
+    budget: {
+      key:'budget', label:'내 예산', q:'얼마짜리 집을 생각하고 계세요?',
+      hint:'보증금까지 포함한 금액으로 대충 적어주세요. 정확히 몰라도 괜찮아요.',
+      options:[
+        { v:'30000', label:'3억 이하' },
+        { v:'50000', label:'5억 이하' },
+        { v:'70000', label:'7억 이하' },
+        { v:'100000', label:'10억 이하' },
+        { v:null, label:'잘 모르겠어요' }
+      ]
+    },
+    sub: {
+      key:'subscriptionMonths', label:'청약통장', q:'청약통장은 얼마나 모았어요?',
+      hint:'공급 받으려고 따로 만든 통장이요. 없으면 "없음"을 고르면 돼요.',
+      options:[
+        { v:'0', label:'없음' },
+        { v:'6', label:'6개월' },
+        { v:'12', label:'1년' },
+        { v:'18', label:'1년 6개월' },
+        { v:'24', label:'2년 이상' },
+        { v:null, label:'잘 모르겠어요' }
+      ]
+    },
+    family: {
+      key:'household', label:'가족 수', q:'같이 사는 가족은 몇 명이에요?',
+      hint:'말하는 사람이 포함돼요. 자녀 수에 따라 지원 가능한 공급이 달라져요.',
+      options:[
+        { v:'1', label:'1인' },
+        { v:'2', label:'2인' },
+        { v:'3', label:'3인' },
+        { v:'4', label:'4인 이상' },
+        { v:null, label:'잘 모르겠어요' }
+      ]
+    }
+  };
+
   var DEFAULT_PROFILE = {
     goal: '지금 집을 사야 하는데 어디서 시작해야 할지 모르겠어요',
     intent: '매매',
     from: '안산',
     to: '서울',
     commute: 40,
-    budget: 70000,
-    household: 1,
+    budget: null,
+    household: null,
     children: 0,
     months: 6,
     homeowner: false,
-    monthlyIncome: 550,
-    annualIncome: 6600,
-    netAssets: 32000,
-    subscriptionMonths: 11,
+    monthlyIncome: null,
+    annualIncome: null,
+    netAssets: null,
+    subscriptionMonths: null,
     newlywed: false,
     maritalStatus: '미혼',
     marriageYears: 0,
@@ -430,6 +489,8 @@
     TAX: TAX,
     PLAIN: PLAIN,
     TERMS: TERMS,
+    PUZZLES: PUZZLES,
+    COND_PRESETS: COND_PRESETS,
     DEFAULT_PROFILE: DEFAULT_PROFILE,
     EXAMPLES: EXAMPLES
   };

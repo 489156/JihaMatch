@@ -1,5 +1,5 @@
 /* ============================================================
-   JihaMatch 프로토타입 — 앱 (상태 · 라우팅 · 이벤트)
+   JihaMatch — 앱 (상태 · 라우팅 · 이벤트)
    ============================================================ */
 (function (global) {
   'use strict';
@@ -7,68 +7,75 @@
   var D = global.JM.data;
   var E = global.JM.engine;
   var V = global.JM.views;
-  var COST = global.JM.cost;
 
-  var KEY = 'jm_proto_v1';
+  var KEY = 'jm_proto_v2';
   var view = document.getElementById('view');
   var state = {
+    puzzle: null,
     profile: null,
-    parsed: null,
     decisions: [],
     checked: {},
     history: [],
     dismissed: {},
-    started: false
+    started: false,
+    dirty: true
   };
   global.JM.state = state;
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
   /* ---------------- 저장 / 복원 ---------------- */
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({
-        profile: state.profile, parsed: state.parsed, checked: state.checked,
+        puzzle: state.puzzle, profile: state.profile, checked: state.checked,
         history: state.history, dismissed: state.dismissed, started: state.started
       }));
-    } catch (e) { /* 저장 실패는 무시 — 프로토타입 */ }
+    } catch (e) { /* 프로토타입: 저장 실패는 무시 */ }
   }
   function restore() {
     try {
       var raw = localStorage.getItem(KEY);
       if (!raw) return false;
       var o = JSON.parse(raw);
+      state.puzzle = o.puzzle || null;
       state.profile = o.profile || null;
-      state.parsed = o.parsed || null;
       state.checked = o.checked || {};
       state.history = o.history || [];
       state.dismissed = o.dismissed || {};
-      state.started = !!o.started;
+      state.started = !!o.started && !!state.profile;
+      state.dirty = true;
       return !!state.profile;
     } catch (e) { return false; }
   }
 
   /* ---------------- 판정 ---------------- */
-  function computeDecisions() {
+  function computeDecisions(force) {
     if (!state.profile) { state.decisions = []; return; }
-    state.decisions = D.CANDIDATES.map(function (c) {
-      return E.judge(c, state.profile);
-    });
+    if (!state.dirty && !force) return;
+    var pz = V.puzzleById(state.puzzle);
+    state.decisions = D.CANDIDATES.filter(function (c) { return E.matchesPuzzle(c, pz); })
+      .map(function (c) { return E.judge(c, state.profile); });
     state.decisions.forEach(function (d) {
       E.audit('dec_' + d.candidate.id + '_' + D.TODAY, 'JUDGE', {
         candidate: d.candidate.name,
         verdict: d.verdict,
-        firstStep: d.firstStep.text
+        firstStep: d.firstStep ? d.firstStep.text : ''
       });
     });
+    state.dirty = false;
   }
 
   /* ---------------- 라우팅 ---------------- */
   function currentTab() {
     var h = location.hash || '#/';
-    if (h.indexOf('#/item') === 0) return 'home';
+    if (h.indexOf('#/item') === 0) return 'results';
+    if (h.indexOf('#/conditions') === 0) return 'conditions';
     if (h.indexOf('#/plan') === 0) return 'plan';
     if (h.indexOf('#/alerts') === 0) return 'alerts';
     if (h.indexOf('#/history') === 0) return 'history';
     if (h.indexOf('#/audit') === 0) return 'audit';
+    if (h.indexOf('#/results') === 0) return 'results';
     return 'home';
   }
 
@@ -79,95 +86,82 @@
       if (links[i].getAttribute('data-tab') === t) links[i].classList.add('on');
       else links[i].classList.remove('on');
     }
-    var cnt = state.decisions.filter(function (d) {
-      return d.candidate.applyEnd && E.hoursLeft(d.candidate.applyEnd, D.PROTO_NOW) > 0 && E.hoursLeft(d.candidate.applyEnd, D.PROTO_NOW) <= 24;
-    }).length;
-    var badge = document.getElementById('alertCount');
-    if (badge) badge.textContent = String(cnt);
+    var condBtn = document.querySelector('.topbar-actions [data-tab="conditions"]');
+    if (condBtn) condBtn.setAttribute('href', state.started ? '#/conditions' : '#/');
   }
 
-  function render() {
+  function render(keepScroll) {
     var h = location.hash || '#/';
-    if (!state.started && h !== '#/') { location.hash = '#/'; h = '#/'; }
+    if (!state.started && h !== '#/') { location.hash = '#/'; return; }
+    var y = window.scrollY;
     var html = '';
 
     if (h.indexOf('#/item/') === 0) {
       var id = decodeURIComponent(h.slice('#/item/'.length));
-      var d = state.decisions.filter(function (x){ return x.candidate.id === id; })[0];
-      html = d ? V.item(id, d, state.profile) : notFound();
-    } else if (h === '#/confirm') {
-      html = state.parsed ? V.confirm(state.profile, state.parsed.guessed, state.parsed.need) : V.home();
-    } else if (h === '#/dashboard') {
       computeDecisions();
-      html = V.dashboard(state.profile, state.decisions);
+      var d = state.decisions.filter(function (x) { return x.candidate.id === id; })[0];
+      html = d ? V.item(id, d, state.profile) : notFound();
+    } else if (h === '#/conditions') {
+      html = V.conditions(state.profile);
+    } else if (h === '#/results') {
+      computeDecisions();
+      html = V.results(state.profile, state.decisions);
     } else if (h === '#/plan') {
       computeDecisions();
       html = V.plan(state.decisions, state.checked);
     } else if (h === '#/alerts') {
       computeDecisions();
-      html = V.alerts(state.decisions.filter(function (d){ return !state.dismissed[d.candidate.id]; }), state);
+      html = V.alerts(state.decisions, state);
     } else if (h === '#/history') {
-      computeDecisions();
       html = V.history(state);
     } else if (h === '#/audit') {
       html = V.audit(E.auditLog());
     } else {
-      html = V.home();
+      html = V.home(state.puzzle);
     }
 
     view.innerHTML = html;
     linkifyTerms(view);
     setActiveTab();
-    window.scrollTo(0, 0);
-    if (h === '#/' && !state.started) {
-      var ta = document.getElementById('goalInput');
-      if (ta) ta.focus();
-    }
+    if (keepScroll) window.scrollTo(0, y);
+    else window.scrollTo(0, 0);
   }
 
   function notFound() {
-    return '<div class="empty-state"><div class="ei" aria-hidden="true">?</div><p>항목을 찾을 수 없어요.</p><a class="btn btn-sm" href="#/">돌아가기</a></div>';
+    return '<div class="empty"><div class="empty-t">항목을 찾을 수 없어요</div><div class="empty-b">목록으로 돌아가서 다시 골라주세요.</div><a class="btn btn-outline btn-sm" href="#/results">판정 목록으로</a></div>';
   }
 
-  /* ---------------- 시트 ---------------- */
-  function openSheet() {
-    var wrap = document.getElementById('sheetWrap');
-    var body = document.getElementById('sheetBody');
-    var foot = document.getElementById('sheetFoot');
-    body.innerHTML = V.profileSheet(state.profile || D.DEFAULT_PROFILE, state.parsed && state.parsed.need);
-    foot.innerHTML = '<button class="btn btn-quiet btn-sm" type="button" id="btnReset">처음부터 다시</button>' +
-                     '<span style="flex:1"></span>' +
-                     '<button class="btn btn-ghost btn-sm" type="button" data-close-sheet>취소</button>' +
-                     '<button class="btn btn-sm" type="button" id="btnSaveProfile">저장하고 다시 판정</button>';
-    wrap.hidden = false;
-  }
-  function closeSheet() {
-    document.getElementById('sheetWrap').hidden = true;
+  /* ---------------- 조건 편집 ---------------- */
+  function ensureProfile() {
+    if (!state.profile) state.profile = clone(D.DEFAULT_PROFILE);
+    return state.profile;
   }
 
-  function readSheet() {
-    var p = JSON.parse(JSON.stringify(state.profile || D.DEFAULT_PROFILE));
-    var g = function (id){ var el = document.getElementById(id); return el ? el.value : null; };
-    if (g('pfGoal')) p.goal = g('pfGoal');
-    if (g('pfTo')) p.to = g('pfTo');
-    if (g('pfCommute')) p.commute = parseInt(g('pfCommute'), 10) || p.commute;
-    if (g('pfBudgetEok')) p.budget = Math.round(parseFloat(g('pfBudgetEok')) * 10000);
-    if (g('pfHousehold')) p.household = parseInt(g('pfHousehold'), 10) || 1;
-    if (g('pfChildren')) p.children = parseInt(g('pfChildren'), 10) || 0;
-    if (g('pfSubMonths')) p.subscriptionMonths = parseInt(g('pfSubMonths'), 10) || 0;
-    if (g('pfIncome')) { p.monthlyIncome = parseInt(g('pfIncome'), 10) || 0; p.annualIncome = p.monthlyIncome * 12; }
-    if (g('pfNetAssets')) p.netAssets = parseInt(g('pfNetAssets'), 10) || 0;
-    if (g('pfMonths')) p.months = parseInt(g('pfMonths'), 10) || 6;
-    var intent = document.querySelector('#pfIntent button.on');
-    if (intent) p.intent = intent.getAttribute('data-v');
-    var marital = document.querySelector('#pfMarital button.on');
-    if (marital) {
-      p.maritalStatus = marital.getAttribute('data-v');
-      p.newlywed = (p.maritalStatus === '예비');
+  function setCond(key, raw) {
+    var pr = D.COND_PRESETS[key];
+    if (!pr) return;
+    var p = clone(ensureProfile());
+    if (raw === '') {
+      p[pr.key] = null;
+      p[pr.key + 'Unknown'] = true;
+    } else {
+      p[pr.key] = parseInt(raw, 10);
+      p[pr.key + 'Unknown'] = false;
     }
-    var home = document.querySelector('#pfHomeowner button.on');
-    if (home) p.homeowner = home.getAttribute('data-v') === 'true';
-    return p;
+    state.profile = p;
+    state.dirty = true;
+    save();
+  }
+
+  function condLabel(key) {
+    var pr = D.COND_PRESETS[key];
+    if (!pr) return '';
+    var p = state.profile || {};
+    var v = p[pr.key];
+    if (v === null || v === undefined) return '확인 필요';
+    if (pr.key === 'budget') return V.money(v);
+    if (pr.key === 'subscriptionMonths') return v + '개월';
+    return v + '인';
   }
 
   function pushHistory(label, from, to) {
@@ -205,8 +199,8 @@
         var p = node.parentNode;
         while (p && p !== root) {
           if (!p.nodeName) break;
-          if (p.nodeName === 'PRE' || p.nodeName === 'SCRIPT' || p.nodeName === 'STYLE' || p.nodeName === 'TEXTAREA') return NodeFilter.FILTER_REJECT;
-          if (p.className && (p.className.indexOf('term') >= 0 || p.className.indexOf('mono') >= 0)) return NodeFilter.FILTER_REJECT;
+          if (p.nodeName === 'PRE' || p.nodeName === 'SCRIPT' || p.nodeName === 'STYLE' || p.nodeName === 'TEXTAREA' || p.nodeName === 'BUTTON' || p.nodeName === 'A') return NodeFilter.FILTER_REJECT;
+          if (p.className && (p.className.indexOf('term') >= 0 || p.className.indexOf('tbl-note') >= 0)) return NodeFilter.FILTER_REJECT;
           p = p.parentNode;
         }
         return NodeFilter.FILTER_ACCEPT;
@@ -215,13 +209,14 @@
     var list = [], n;
     while ((n = walker.nextNode())) list.push(n);
     list.forEach(function (node) {
-      var text = node.nodeValue;
-      if (!re.test(text)) return;
+      var txt = node.nodeValue;
+      re.lastIndex = 0;
+      if (!re.test(txt)) return;
       re.lastIndex = 0;
       var frag = document.createDocumentFragment();
       var last = 0, m;
-      while ((m = re.exec(text))) {
-        if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+      while ((m = re.exec(txt))) {
+        if (m.index > last) frag.appendChild(document.createTextNode(txt.slice(last, m.index)));
         var span = document.createElement('span');
         span.className = 'term';
         span.setAttribute('data-term', m[0]);
@@ -231,7 +226,7 @@
         frag.appendChild(span);
         last = m.index + m[0].length;
       }
-      if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      if (last < txt.length) frag.appendChild(document.createTextNode(txt.slice(last)));
       if (node.parentNode) node.parentNode.replaceChild(frag, node);
     });
   }
@@ -260,17 +255,18 @@
 
   function resetAll() {
     try { localStorage.removeItem(KEY); } catch (e) {}
+    state.puzzle = null;
     state.profile = null;
-    state.parsed = null;
     state.decisions = [];
     state.checked = {};
     state.history = [];
     state.dismissed = {};
     state.started = false;
+    state.dirty = true;
     E.auditClear();
-    closeSheet();
     hideTerm();
     location.hash = '#/';
+    render();
     toast('처음부터 다시 시작합니다');
   }
 
@@ -278,157 +274,145 @@
   var toastTimer = null;
   function toast(msg) {
     var el = document.getElementById('toast');
+    if (!el) return;
     el.textContent = msg;
     el.classList.add('on');
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(function (){ el.classList.remove('on'); }, 2200);
+    toastTimer = setTimeout(function () { el.classList.remove('on'); }, 2400);
   }
 
-  /* ---------------- 이벤트 ---------------- */
+  /* ---------------- 클릭 ---------------- */
   document.addEventListener('click', function (ev) {
     var t = ev.target;
+    if (!t || !t.closest) return;
 
-    var ex = t.closest ? t.closest('[data-example]') : null;
-    if (ex) {
-      var ta = document.getElementById('goalInput');
-      if (ta) { ta.value = ex.getAttribute('data-example'); ta.focus(); }
-      return;
-    }
-
-    if (t.id === 'btnGoal' || t.id === 'btnExampleHome') {
-      var input = document.getElementById('goalInput');
-      var text = input ? input.value.trim() : '';
-      if (!text && t.id === 'btnExampleHome') {
-        text = D.EXAMPLES[0];
-        if (input) input.value = text;
+    var pzBtn = t.closest('[data-puzzle]');
+    if (pzBtn) {
+      var pz = V.puzzleById(pzBtn.getAttribute('data-puzzle'));
+      if (pz) {
+        var p = state.profile ? clone(state.profile) : clone(D.DEFAULT_PROFILE);
+        p.puzzle = pz.id;
+        if (pz.profile) {
+          for (var k in pz.profile) {
+            if (Object.prototype.hasOwnProperty.call(pz.profile, k)) p[k] = pz.profile[k];
+          }
+        }
+        state.profile = p;
+        state.puzzle = pz.id;
+        state.started = true;
+        state.dirty = true;
+        save();
+        location.hash = '#/conditions';
       }
-      if (!text) { toast('한 문장으로 목표를 적어주세요'); if (input) input.focus(); return; }
-      var parsed = E.parseGoal(text);
-      state.profile = parsed.profile;
-      state.parsed = parsed;
-      state.started = true;
-      save();
-      location.hash = '#/confirm';
       return;
     }
 
-    if (t.id === 'btnToDash') {
-      state.started = true;
-      save();
-      location.hash = '#/dashboard';
+    var condBtn = t.closest('[data-cond]');
+    if (condBtn) {
+      setCond(condBtn.getAttribute('data-cond'), condBtn.getAttribute('data-val'));
+      render(true);
       return;
     }
 
-    if (t.id === 'btnBackHome') { location.hash = '#/'; return; }
+    var advBtn = t.closest('[data-adv]');
+    if (advBtn) {
+      var val = advBtn.getAttribute('data-adv');
+      var p2 = clone(ensureProfile());
+      if (val === '미혼' || val === '예비' || val === '기혼') {
+        p2.maritalStatus = val;
+        p2.newlywed = (val === '예비');
+        p2.marriageYears = val === '기혼' ? 3 : 0;
+      } else {
+        p2.children = parseInt(val, 10);
+      }
+      state.profile = p2;
+      state.dirty = true;
+      save();
+      render(true);
+      return;
+    }
 
-    if (t.id === 'btnNeed') { openSheet(); return; }
+    var ownBtn = t.closest('[data-advhome]');
+    if (ownBtn) {
+      var p3 = clone(ensureProfile());
+      p3.homeowner = (ownBtn.getAttribute('data-advhome') === 'true');
+      state.profile = p3;
+      state.dirty = true;
+      save();
+      render(true);
+      return;
+    }
 
-    if (t.id === 'btnProfile') { openSheet(); return; }
+    var accBtn = t.closest('[data-acc]');
+    if (accBtn) {
+      var box = accBtn.parentNode;
+      var open = box.classList.toggle('open');
+      accBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      return;
+    }
 
-    if (t.id === 'btnResetTop' || t.id === 'btnReset') { resetAll(); return; }
+    if (t.id === 'btnJudge') {
+      if (!budgetAnswered()) {
+        toast('예산을 먼저 골라주세요. 모르면 "잘 모르겠어요"를 눌러주세요');
+        return;
+      }
+      state.started = true;
+      state.dirty = true;
+      save();
+      location.hash = '#/results';
+      return;
+    }
 
-    var termEl = t.closest ? t.closest('.term') : null;
+    var chkBtn = t.closest('[data-check]');
+    if (chkBtn) {
+      var cid = chkBtn.getAttribute('data-check');
+      state.checked[cid] = !state.checked[cid];
+      save();
+      render(true);
+      return;
+    }
+
+    if (t.id === 'btnResetTop') { resetAll(); return; }
+
+    var termEl = t.closest('.term');
     if (termEl) { showTerm(termEl); return; }
     hideTerm();
-
-    if (t.id === 'btnSaveProfile') {
-      var np = readSheet();
-      var op = state.profile || {};
-      pushHistory('조건 변경', V.money(op.budget || 0) + ' · 통장 ' + (op.subscriptionMonths || 0) + '개월',
-                  V.money(np.budget) + ' · 통장 ' + np.subscriptionMonths + '개월');
-      state.profile = np;
-      state.started = true;
-      save();
-      closeSheet();
-      toast('조건을 반영해서 다시 판정했어요');
-      if (location.hash === '#/confirm') {
-        state.parsed = E.parseGoal(np.goal);
-        render();
-      } else if (location.hash !== '#/dashboard') {
-        location.hash = '#/dashboard';
-      } else {
-        render();
-      }
-      return;
-    }
-
-    var segBtn = t.closest ? t.closest('.seg button') : null;
-    if (segBtn) {
-      var grp = segBtn.parentNode;
-      var kids = grp.querySelectorAll('button');
-      for (var i = 0; i < kids.length; i++) kids[i].classList.remove('on');
-      segBtn.classList.add('on');
-      return;
-    }
-
-    if (t.closest && t.closest('[data-close-sheet]')) { closeSheet(); return; }
-
-    var editBtn = t.closest ? t.closest('[data-edit]') : null;
-    if (editBtn) { openSheet(); return; }
-
-    var itemBtn = t.closest ? t.closest('[data-item]') : null;
-    if (itemBtn) { location.hash = '#/item/' + itemBtn.getAttribute('data-item'); return; }
-
-    var vb = t.closest ? t.closest('[data-filter]') : null;
-    if (vb) {
-      var v = vb.getAttribute('data-filter');
-      var target = state.decisions.filter(function (d){ return d.verdict === v; })[0];
-      toast(V.VERDICT[v].label + ' 항목 ' + state.decisions.filter(function (d){ return d.verdict === v; }).length + '건');
-      return;
-    }
-
-    var dis = t.closest ? t.closest('[data-dismiss]') : null;
-    if (dis) {
-      state.dismissed[dis.getAttribute('data-dismiss')] = true;
-      save();
-      toast('이번 알림은 넘겼어요. 같은 알림은 다시 보내지 않아요');
-      render();
-      return;
-    }
-
-    var del = t.closest ? t.closest('[data-delegate]') : null;
-    if (del) {
-      toast('프로토타입에서는 실제 사이트로 이동하지 않습니다');
-      return;
-    }
   });
 
-  document.addEventListener('change', function (ev) {
-    var lab = ev.target && ev.target.closest ? ev.target.closest('[data-check]') : null;
-    if (!lab) return;
-    var cid = lab.getAttribute('data-check');
-    state.checked[cid] = !!ev.target.checked;
-    lab.classList.toggle('on', !!state.checked[cid]);
-    save();
-    toast(state.checked[cid] ? '첫 걸음을 완료했어요' : '다시 미완료로 되돌렸어요');
-    refreshProgress();
-  });
-
-  function refreshProgress() {
-    var p = document.querySelector('.progress');
-    if (!p) return;
-    var actionable = state.decisions.filter(function (d){ return d.firstStep && d.firstStep.kind !== 'wait'; });
-    var done = actionable.filter(function (d){ return state.checked[d.candidate.id]; }).length;
-    var pct = actionable.length ? Math.round(done / actionable.length * 100) : 0;
-    var ring = p.querySelector('.ring circle:last-child');
-    if (ring) ring.setAttribute('stroke-dasharray', (138 * pct / 100).toFixed(1) + ' 138');
-    var rc = p.querySelector('.rc');
-    if (rc) rc.textContent = pct + '%';
-    var pt = p.querySelector('.pt');
-    if (pt) pt.textContent = done + '개 / ' + actionable.length + '개 완료';
+  function budgetAnswered() {
+    var p = state.profile;
+    if (!p) return false;
+    if (p.budget !== null && p.budget !== undefined) return true;
+    return !!p.budgetUnknown;
   }
 
-  document.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Escape') closeSheet();
+  /* ---------------- 입력 ---------------- */
+  document.addEventListener('change', function (ev) {
+    var el = ev.target;
+    if (el && el.id === 'advIncome') {
+      var v = parseInt(el.value, 10);
+      var p = clone(ensureProfile());
+      p.monthlyIncome = isNaN(v) ? null : v;
+      p.annualIncome = isNaN(v) ? null : v * 12;
+      state.profile = p;
+      state.dirty = true;
+      save();
+      toast('저장했어요. 판정에 반영됩니다');
+      return;
+    }
   });
 
-  window.addEventListener('hashchange', render);
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') hideTerm();
+  });
+
+  window.addEventListener('hashchange', function () { render(false); });
 
   /* ---------------- 시작 ---------------- */
   restore();
-  if (state.profile) {
+  if (state.started) {
     state.started = true;
-    computeDecisions();
+    state.dirty = true;
   }
-  render();
+  render(false);
 })(window);
